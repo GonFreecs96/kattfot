@@ -556,7 +556,8 @@ that entry's id. The entry records the claim's id in return.
 changes, that the subject exists, and that each link resolves from both ends. It refuses
 a claim that holds row keys, contact details, an R6 column name or commentary on a
 person, and evidence whose query returns rows in one of the common forms. It also fails
-if anything under `plugins/` names `knowledge/` as a path, links to it or packages it.
+if anything under `plugins/` names `knowledge/` as a path, links to it or packages it, or
+names the [connected index](connected-index.md), which carries the claims' ids and states.
 [`knowledge/README.md`](../knowledge/README.md) has the schema.
 
 **What this guarantees.** An unchecked fact cannot be marked as shipped: `shipped` is

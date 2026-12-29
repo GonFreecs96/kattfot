@@ -106,10 +106,11 @@ CONTENT_RULES = (
 )
 
 #: How a shipped file would reach into this layer: the folder as part of a path, or alone
-#: in quotes. The bare word is ordinary prose, and `knowledge-base` is another name.
+#: in quotes. The bare word is ordinary prose, and `knowledge-base` is another name. The
+#: connected index carries claims, so it and the scripts that make it count as this layer.
 _REACHES_IN = re.compile(
     r"[/\\]knowledge(?![\w-]|\.\w)|(?<![\w-])knowledge[/\\]|([\"'`])knowledge\1"
-    r"|\bvalidate_claims\b", re.IGNORECASE)
+    r"|\b(?:validate_claims|build_index|check_index|connected[-_]index)\b", re.IGNORECASE)
 
 #: The parts of a query `_check_sql` tells apart.
 _COUNT = re.compile(r"\b(?:count|countif|approx_count_distinct)\s*\(", re.IGNORECASE)
@@ -244,18 +245,23 @@ def _frontmatter(path: Path) -> dict:
     return data or {}
 
 
+def view_ddl(root: Path = REPO_ROOT) -> dict[str, Path]:
+    """Each view this repo ships DDL for -> the file that creates it."""
+    folder = root / "plugins/kattfot/skills/query-metric/views"
+    return {view: ddl for ddl in sorted(folder.glob("*.sql"))
+            for view in re.findall(r"CREATE OR REPLACE VIEW `[^`]*?(\w+\.\w+)`", ddl.read_text())}
+
+
 def known_things(root: Path = REPO_ROOT) -> dict[str, set]:
     """What a claim may be about, by kind. A view is one with shipped DDL; its columns
     are the header of the committed fixture of the same name."""
     query_metric = root / "plugins/kattfot/skills/query-metric"
-    views, columns = set(), set()
-    for ddl in sorted((query_metric / "views").glob("*.sql")):
-        for view in re.findall(r"CREATE OR REPLACE VIEW `[^`]*?(\w+\.\w+)`", ddl.read_text()):
-            views.add(view)
-            fixture = root / "data/kattfot/sample" / f"{view.split('.')[-1]}.csv"
-            if fixture.exists():
-                with fixture.open(newline="") as f:
-                    columns |= {f"{view}.{c}" for c in next(csv.reader(f), [])}
+    views, columns = set(view_ddl(root)), set()
+    for view in views:
+        fixture = root / "data/kattfot/sample" / f"{view.split('.')[-1]}.csv"
+        if fixture.exists():
+            with fixture.open(newline="") as f:
+                columns |= {f"{view}.{c}" for c in next(csv.reader(f), [])}
     entities = {_frontmatter(p).get("entity") for p in (query_metric / "entities").glob("*.md")}
     for path in (query_metric / "metrics").rglob("*.md"):
         _frontmatter(path)  # the plugin's own scan skips a broken file, or crashes on it
@@ -576,7 +582,8 @@ def check_plugin_boundary(root: Path = REPO_ROOT) -> list[str]:
             elif path.is_file() and _REACHES_IN.search(
                 path.read_text(encoding="utf-8", errors="replace")
             ):
-                problems.append(f"{rel}: refers to knowledge/, which is never shipped")
+                problems.append(f"{rel}: refers to knowledge/ or the connected index, "
+                                "which are never shipped")
     except OSError as exc:
         raise ClaimsError(f"plugins/ cannot be scanned in full ({exc})") from None
     try:

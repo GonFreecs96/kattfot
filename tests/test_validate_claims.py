@@ -36,21 +36,6 @@ GUARDRAILS = "plugins/kattfot/config/guardrails.yaml"
 COVERAGE = "plugins/kattfot/config/coverage.yaml"
 
 
-@pytest.fixture
-def repo(tmp_path):
-    skip = shutil.ignore_patterns("__pycache__", "vendor", ".DS_Store")
-    for folder in ("plugins", "knowledge", ".claude-plugin"):
-        shutil.copytree(ROOT / folder, tmp_path / folder, ignore=skip)
-    (tmp_path / "examples").mkdir()
-    shutil.copy(ROOT / "examples/query-metric-artifact.md", tmp_path / "examples")
-    sample = tmp_path / "data/kattfot/sample"
-    sample.mkdir(parents=True)
-    for csv in (ROOT / "data/kattfot/sample").glob("*.csv"):
-        with csv.open() as f:
-            (sample / csv.name).write_text(f.readline())
-    return tmp_path
-
-
 def edit(root, rel, change):
     """Apply `change` to the parsed file and write it back."""
     path = root / rel
@@ -568,7 +553,9 @@ def test_the_other_two_entry_kinds_link_both_ways(repo, kind):
     ['open("knowledge/claims/checkout/x.yaml")', 'root / "knowledge" / "claims"',
      "import validate_claims", 'here.joinpath("../x/../knowledge").rglob("*.yaml")',
      "open(f'{root}/knowledge')", "cd ../../knowledge && ls", 'cp -r "$ROOT"/knowledge .',
-     "dir ..\\..\\knowledge", "ls ../../Knowledge"],
+     "dir ..\\..\\knowledge", "ls ../../Knowledge",
+     # the connected index carries claims, so it is out of reach too
+     "import build_index", "python3 scripts/check_index.py", 'open("outputs/connected-index.json")'],
 )
 def test_nothing_shipped_reads_the_layer(repo, line):
     (repo / "plugins/kattfot/skills/_shared/peek.py").write_text(line + "\n")

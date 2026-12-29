@@ -388,6 +388,8 @@ scripts/                     repo tooling, NOT part of the shipped plugin
   demo_skills.py             all nineteen functional skills, offline, as a gate
   scrub_check.py             the deny-token gate
   validate_claims.py         the check on knowledge/claims/
+  build_index.py             compiles every definition into one connected index (a build artifact)
+  check_index.py             the cross-reference check that reads it, run by pytest
 knowledge/                   claims: facts not yet served, never shipped — see knowledge/README.md
 data/kattfot/sample/           the two committed fixture CSVs, usage/ logs + FIXTURES.md (seed, instant, trim)
 tests/                       governance tests + catalog linter, run by pytest
@@ -411,6 +413,16 @@ the blocker — and `config/guardrails.yaml` attaches warn-level caveats to a
 query automatically: feed cutovers the window crosses, plus column and view
 notes. Both **degrade to empty on a parse error**, because advisory metadata
 that can break a query is worse than none.
+
+### The connected index
+
+Every definition names others by id: a metric its entity and view, a spine its funnel
+spec, a guardrail what it applies to. `scripts/build_index.py` compiles all of them into
+one JSON file of concepts and relations. `scripts/check_index.py`, which `pytest` runs,
+fails when a name in one of the fields it reads points at nothing, or when an entity or
+guardrail is left unused without saying so. The file is git-ignored and rebuilt from the
+definitions, never edited. It carries claims, so it is repo tooling and no skill reads it.
+See [`docs/connected-index.md`](docs/connected-index.md).
 
 ### The browse module and its handoff edge
 
@@ -544,6 +556,7 @@ Worth stating plainly rather than discovering:
 | [`docs/runbook.md`](docs/runbook.md) | Install, first run, the compose chain, the decision guide for which skill to use |
 | [`docs/skill-cheatsheet.md`](docs/skill-cheatsheet.md) | Every skill, every flag, a worked example each |
 | [`docs/module-registry-design.md`](docs/module-registry-design.md) | The registry + funnel-spec contract, and the handoff edge |
+| [`docs/connected-index.md`](docs/connected-index.md) | The compiled index of definitions and relations, its first reader, and what it does not catch |
 | [`docs/adding-a-module.md`](docs/adding-a-module.md) | The "make this yours" path — swap the domain without touching the engine |
 | [`docs/reference/agentic-analytics-essay.md`](docs/reference/agentic-analytics-essay.md) | Background: ontologies, knowledge graphs, and semantic layers for agentic analytics |
 | [`docs/reference/research-review.md`](docs/reference/research-review.md) | The literature grounding every control — what it validates, critiques, and the improvements built in response (with citations) |

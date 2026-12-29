@@ -9,6 +9,16 @@ are no git tags yet.
 Branch `tier-0-research-pass`, then `scrub-gate-shapes`.
 
 ### Added
+- The connected index: `scripts/build_index.py` compiles metrics, entities, modules,
+  spines, funnel specs, funnels, views, guardrails, coverage entries, glossary terms and
+  claims into one deterministic JSON file of concepts and relations. It is a git-ignored
+  build artifact that the plugin never reads; CI builds it twice, compares the bytes and
+  uploads it. Design in `docs/connected-index.md`.
+- `scripts/check_index.py`, its first reader, inside `pytest` too: fails on a name that
+  resolves to nothing, and on an entity, guardrail or funnel spec nothing uses, unless its
+  own file says so.
+- Coverage entries may carry `metrics:`, the registered metrics that answer the ask.
+  `checkout_funnel_conversion` lists the three its text already named.
 - The claims layer: `knowledge/claims/<area>/<id>.yaml`, one fact per file with its
   evidence, state and review-by date, never shipped with the plugin. A claim reaches
   users only through a pull request that adds or corrects a guardrail, coverage entry or
@@ -90,6 +100,9 @@ Branch `tier-0-research-pass`, then `scrub-gate-shapes`.
   error now blocks the Bash call instead of counting as no decision.
 
 ### Fixed
+- The coverage entry `return_reason_codes` said its field is on the session spine. The
+  view has no such column. The entry no longer names the spine, and says so. Found by the
+  cross-reference check.
 - `scripts/validate_claims.py` let through a plugin path ending in `knowledge` with no
   slash after it, a query returning row keys through a function or brackets in the common
   forms, one with no aggregate at all, a receipt git does not track, a repeated YAML key,
