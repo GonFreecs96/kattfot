@@ -47,7 +47,7 @@ and you inherit the governance engine unmodified.
 
 **2. Someone evaluating whether "governed analytics" is real or a slide.**
 Every mechanism described here is checked by a test, not merely documented.
-`scripts/demo_skills.py` runs all eighteen functional skills in an environment
+`scripts/demo_skills.py` runs all nineteen functional skills in an environment
 scrubbed of credentials and fails if any of them cannot; `tests/test_pii_refusal.py`
 asserts a personal column is refused even when a metric's own frontmatter
 allow-lists it by mistake. Read the code, not just this doc — or, to see the
@@ -108,7 +108,7 @@ number you are holding.
 ## Where it is today
 
 `kattfot` is Phase 4 complete (plus a 2026-08 research pass and the
-exploratory lane): all eighteen functional skills run, offline,
+exploratory lane): all nineteen functional skills run, offline,
 against committed synthetic fixtures, and that claim is checked by a script
 rather than asserted in this paragraph. The research pass promoted
 `funnel-nowcast` from outline to functional — a cohort-maturation now-cast

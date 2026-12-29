@@ -147,8 +147,8 @@ The full reasoning behind each control — including what each one does
 **not** guarantee — is in [`docs/governance-model.md`](docs/governance-model.md).
 
 > **Status: Phase 4 complete, plus a research pass (2026-08) and the
-> exploratory lane.** All **twenty-one skills** are accounted for.
-> **Eighteen** run today, offline, against committed fixtures — and that is
+> exploratory lane.** All **twenty-two skills** are accounted for.
+> **Nineteen** run today, offline, against committed fixtures — and that is
 > checked rather than claimed: `scripts/demo_skills.py` runs every one of
 > them in an environment with `HOME` scrubbed of credentials and
 > `KATTFOT_ENGINE` pinned to `sqlite`, and fails if any cannot. The remaining
@@ -164,8 +164,8 @@ The full reasoning behind each control — including what each one does
 > [`docs/reference/research-review.md`](docs/reference/research-review.md).
 > The exploratory-lane pass added `kattfot:explore` (governed T3 ad-hoc SQL
 > over a fail-closed surface register) and `kattfot:promote` (exploration →
-> reviewed draft metric), 16 → 18. Alongside the code sit the documentation
-> suite under [`docs/`](docs/) and real committed output under
+> reviewed draft metric), 16 → 18. Usage telemetry added `kattfot:usage`, 19.
+> Alongside the code sit the documentation suite under [`docs/`](docs/) and real committed output under
 > [`examples/`](examples/).
 
 ## Quick start
@@ -198,7 +198,7 @@ catches a leak.
 .venv/bin/python scripts/demo_skills.py
 ```
 
-That runs all eighteen functional skills and prints one line each. It is the
+That runs all nineteen functional skills and prints one line each. It is the
 third gate, alongside `pytest` and the scrub check, and it exists because
 "everything works offline" is the claim a reader cannot verify by inspection
 and the one most likely to quietly stop being true — a skill gains a
@@ -262,7 +262,7 @@ session-grain spine and the weekly aggregate built on it), with
 
 ## The skill surface
 
-Twenty-one skills, invoked as `kattfot:<skill>`. Eighteen are complete and
+Twenty-two skills, invoked as `kattfot:<skill>`. Nineteen are complete and
 runnable today; three ship as documented outlines because giving them honest
 numbers needs parameters calibrated against a real book, and fitting them to
 a synthetic fixture would produce a curve describing the generator rather
@@ -281,6 +281,7 @@ than any business.
 | `kattfot:export-report` | Governed artifact → a portable PDF |
 | `kattfot:verify` | Offline definition/query drift check against an artifact's manifest |
 | `kattfot:reconcile` | Why their number differs from ours, attributed to a named cause |
+| `kattfot:usage` | Usage report over the audit logs: users, runs by skill and lane, refusals by rule, cannot-answer rate |
 | `kattfot:funnel-dropoff` | The stage funnel **plus** terminal-branch leak attribution |
 | `kattfot:stage-timing` | Percentile stage latency (p50/p90/p99, mean, n) per transition |
 | `kattfot:segment-compare` | A vs B, or before vs after, across funnel, leak mix, and timing |
@@ -347,7 +348,7 @@ else's billing account.
 | `KATTFOT_METRICS_DIR` | `query-metric` | Consumer-authored metric definitions, searched before the bundled catalog (default `context/kattfot/metrics/`). |
 | `KATTFOT_OUTPUTS_DIR` | `query-metric`, `export-report` | Where artifacts land (default `outputs/kattfot/`). |
 | `KATTFOT_AUDIT_LOG` | every skill that reads data, `promote` | Audit-log path. Disable with `KATTFOT_AUDIT_DISABLE=1`. |
-| `KATTFOT_SCRIPT_NAME` | `_shared/job_labels.py` | Marks a developer script: its warehouse jobs are labelled `kattfot-script-<name>`, not with the skill's name. |
+| `KATTFOT_SCRIPT_NAME` | `_shared/job_labels.py` | Marks a developer script: its runs are labelled `kattfot-script-<name>` and left out of the usage counts. |
 | `KATTFOT_INVOCATION_ID` | `_shared/job_labels.py` | Set for you, one per run. Export one (32 hex characters) to group several helper calls as one run. |
 | `KATTFOT_FUNNEL_SPEC` | `_shared/spine.py` | Override the resolved funnel-spec path outright (test/override hook). |
 | `KATTFOT_FUNNELS_CONFIG` | `visualize-metric` | Override the funnel-composition config path. |
@@ -379,14 +380,14 @@ plugins/kattfot/
     _shared/adapters/        one BigQuery adapter, one sqlite adapter, capability advertisement
     query-metric/            the governed metric runtime: 15 T2 metrics, 8 entities, doctrine,
                               templates, view DDL, AUTHORING.md
-    <18 skill dirs>/         one SKILL.md + scripts/ each — see docs/skill-cheatsheet.md
+    <19 skill dirs>/         one SKILL.md + scripts/ each — see docs/skill-cheatsheet.md
   contracts/consumer-api.md  the cross-plugin response contract (sentinels, formats)
 scripts/                     repo tooling, NOT part of the shipped plugin
   generate_fixtures.py       the deterministic fixture generator
   demo.py                    the compose chain, end to end, offline
-  demo_skills.py             all eighteen functional skills, offline, as a gate
+  demo_skills.py             all nineteen functional skills, offline, as a gate
   scrub_check.py             the deny-token gate
-data/kattfot/sample/           the two committed fixture CSVs + FIXTURES.md (seed, instant, trim)
+data/kattfot/sample/           the two committed fixture CSVs, usage/ logs + FIXTURES.md (seed, instant, trim)
 tests/                       governance tests + catalog linter, run by pytest
 outputs/                     generated artifacts (git-ignored, reproducible)
 examples/                    committed copies of real output — see examples/README.md
@@ -504,7 +505,7 @@ Worth stating plainly rather than discovering:
   reports that the intervals undercover on this synthetic book (the documented
   failure mode of model-based nowcasts — see
   [`docs/reference/research-review.md`](docs/reference/research-review.md)).
-- **Three of twenty-one skills are outlines, not code.** `release-scorecard`
+- **Three of twenty-two skills are outlines, not code.** `release-scorecard`
   needs causal parameters — BSTS priors, control-series selection, pre/post
   windows — that are judgment calls against a real book and, unlike
   `funnel-nowcast`'s development factors, cannot be estimated from the spine at

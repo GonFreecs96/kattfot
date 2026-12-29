@@ -30,7 +30,7 @@ treated as stronger than it is.
 | 8 | Warn-level guardrails | `config/guardrails.yaml`, `_shared/guardrails.py` |
 | 9 | Instrumentation coverage register | `config/coverage.yaml`, `_shared/coverage.py` |
 | 10 | The scrub gate | `scripts/scrub_check.py` |
-| 11 | Audit trail and job labels | `_shared/run_audit.py`, `_shared/job_labels.py` |
+| 11 | Audit trail and job labels | `_shared/run_audit.py`, `_shared/job_labels.py`, `kattfot:usage` |
 
 Layer 2 is the one that makes every layer above it more than advisory: skip
 it, and an agent under pressure ("just this once") can reach the warehouse
@@ -426,7 +426,9 @@ On BigQuery the same run also labels its **warehouse jobs**
 (`_shared/job_labels.py`): `source` (`kattfot-<skill>`, or `kattfot-script-<name>`
 for developer scripts), `invocation_id`, and `metric_name` on jobs that run a
 governed metric. The shared `invocation_id` ties a job back to its audit line.
-Labels never hold an identity or a filter value.
+Labels never hold an identity or a filter value. `kattfot:usage` reads both records
+and reports users, runs by skill and lane, refusals by rule, and how often the answer
+was a refusal or nothing.
 
 **What this guarantees.** A who-ran-what-when record exists for every
 completed read, append-only, and it never contains row-level data — a trace,

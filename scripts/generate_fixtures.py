@@ -53,6 +53,11 @@ Outputs
       TRIMMED_SPINE_WEEKS, see below), which is the window every spine skill
       needs at the funnel spec's own defaults.
 
+  data/kattfot/sample/usage/                             (committed)
+      A small audit log with its chained head, and a warehouse job-log export:
+      what `kattfot:usage` reads. In a subdirectory because the sqlite adapter
+      loads every CSV beside the two above as a table.
+
 Trimmed vs. full spine
 ----------------------
 The trim is a **cohort-week window**, not a row sample. Every session in a kept
@@ -89,9 +94,12 @@ import csv
 import datetime as dt
 import json
 import random
+import sys
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(REPO_ROOT / "plugins" / "kattfot" / "skills"))
+from _shared import audit_chain  # noqa: E402  (standard library only)
 DEFAULT_OUT_DIR = REPO_ROOT / "data" / "kattfot" / "sample"
 
 WEEKLY_VIEW = "cart_checkout_funnel_weekly"
@@ -602,6 +610,95 @@ def aggregate_weekly(records: list[dict]) -> list[dict]:
 
 
 # ---------------------------------------------------------------------------
+# Usage logs (what kattfot:usage reads)
+# ---------------------------------------------------------------------------
+
+#: One row per run: (skill, lane, outcome, rule, metric, warehouse jobs). Written
+#: out by hand so the report's arithmetic can be checked by eye; the seed decides
+#: only who ran it, when, and under which id. A lane of `OLD` is a line from
+#: before the usage fields existed: it has no skill, lane, id or outcome.
+OLD = "old"
+_M = "cart_to_checkout_start_conversion"
+_D = "payment_decline_rate"
+USAGE_RUNS = (
+    ("query-metric", OLD, "answered", None, _M, 1),
+    ("explore", OLD, "empty", None, None, 1),
+    ("query-metric", "governed", "answered", None, _M, 1),
+    ("query-metric", "governed", "answered", None, _M, 1),
+    ("query-metric", "governed", "answered", None, _D, 1),
+    ("query-metric", "governed", "empty", None, _D, 1),
+    ("query-metric", "governed", "refused", "R1", None, 0),
+    ("query-metric", "governed", "refused", "R1-AMBIGUOUS", None, 0),
+    ("query-metric", "governed", "refused", "R2", None, 0),
+    ("query-metric", "governed", "refused", "R2", None, 0),
+    ("query-metric", "governed", "error", None, None, 0),
+    ("reconcile", "governed", "answered", None, _M, 3),
+    ("funnel-dropoff", "spine", "answered", None, None, 2),
+    ("funnel-dropoff", "spine", "refused", "R6", None, 0),
+    ("stage-timing", "spine", "answered", None, None, 2),
+    ("explore", "exploratory", "answered", None, None, 1),
+    ("explore", "exploratory", "answered", None, None, 1),
+    ("explore", "exploratory", "refused", "EXPLORE-SURFACE", None, 0),
+    ("promote", None, "answered", None, None, 0),
+    ("script-demo-skills", "governed", "answered", None, _M, 1),
+    ("script-demo-skills", "spine", "answered", None, None, 2),
+)
+USAGE_USERS = ("analyst-1@example.com", "analyst-2@example.com", "analyst-3@example.com")
+
+
+def write_usage_logs(out_dir: Path, as_of: dt.date, seed: int) -> dict[str, int]:
+    """The audit log, its `.head`, and the job-log export for the same runs."""
+    rng = random.Random(seed)
+    when = dt.datetime.combine(as_of - dt.timedelta(days=7), dt.time(9))
+    lines, jobs, explored = [], [], []
+    for skill, lane, outcome, rule, metric, n_jobs in USAGE_RUNS:
+        when += dt.timedelta(minutes=rng.randint(60, 600))
+        run_id = f"{rng.getrandbits(128):032x}"
+        query_sha = f"{rng.getrandbits(64):016x}"
+        user = rng.choice(USAGE_USERS)
+        read = outcome in ("answered", "empty") and skill != "promote"
+        ran = skill
+        if skill.startswith("script-"):  # the agent is still the skill it drove
+            ran = "funnel-dropoff" if lane == "spine" else "query-metric"
+        if skill == "promote":
+            query_sha = explored[0]  # the first exploration is the one promoted
+        elif skill == "explore" and read:
+            explored.append(query_sha)
+        record = {
+            "generated_at": when.isoformat(),
+            "agent": {"skill": ran, "plugin_version": "0.2.0"},
+            "skill": skill,
+            "lane": lane,
+            "invocation_id": run_id,
+            "outcome": outcome,
+            "refusal_rule": rule,
+            "user_email": user if read else None,
+            "metric": metric,
+            "engine": "sqlite" if read else None,
+            "fixture_backed": True if read else None,
+            "row_count": {"answered": 8, "empty": 0}[outcome] if read else None,
+            "manifest": {"query_sha": query_sha} if read or skill == "promote" else None,
+        }
+        source = f"kattfot-{skill}"
+        if lane == OLD:
+            for key in ("skill", "lane", "invocation_id", "outcome", "refusal_rule"):
+                del record[key]
+            source, run_id = "kattfot-spine-skill", ""  # the one static label
+        lines.append(json.dumps(record))
+        jobs += [{
+            "job_id": f"job-{len(jobs) + i:03d}", "source": source,
+            "invocation_id": run_id, "metric_name": metric if run_id and metric else "",
+        } for i in range(1, n_jobs + 1)]
+
+    log = out_dir / "usage" / "audit-log.jsonl"
+    log.parent.mkdir(parents=True, exist_ok=True)
+    log.write_text("\n".join(lines) + "\n")
+    audit_chain.adopt_log(log)
+    write_csv(log.with_name("job-log.csv"), jobs[0], jobs)
+    return {"usage/audit-log.jsonl": len(lines), "usage/job-log.csv": len(jobs)}
+
+
+# ---------------------------------------------------------------------------
 # Emit
 # ---------------------------------------------------------------------------
 
@@ -656,6 +753,11 @@ def write_manifest(out_dir: Path, meta: dict) -> Path:
         lines.append(f"- `{name}` — {n:,} rows")
     lines += [
         "",
+        "The two `usage/` files are what `kattfot:usage` reads: made-up runs by",
+        "placeholder analysts, listed one by one in `USAGE_RUNS`. A real fixture",
+        "read has no user and starts no warehouse job; these have both, so the",
+        "report has something to count.",
+        "",
         "## Reading these at the right instant",
         "",
         f"Pass `--today {meta['as_of']}` to the skills. The maturity cutoffs are",
@@ -709,8 +811,8 @@ def main() -> int:
         "--emit",
         default="both",
         choices=["weekly", "spine", "both"],
-        help="weekly aggregate, session spine, or both (default: both — the "
-             "committed pair)",
+        help="weekly aggregate, session spine, or both (default: both — "
+             "everything committed, including the usage logs)",
     )
     p.add_argument(
         "--spine-weeks",
@@ -740,6 +842,8 @@ def main() -> int:
     if args.emit in ("spine", "both"):
         n = write_csv(out_dir / f"{SPINE_VIEW}.csv", SPINE_COLUMNS, spine_records)
         outputs[f"{SPINE_VIEW}.csv"] = n
+    if args.emit == "both":
+        outputs.update(write_usage_logs(out_dir, as_of, args.seed))
 
     spine_cohorts = sorted({r["cohort_week"] for r in spine_records})
     meta = {

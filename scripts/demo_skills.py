@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""demo_skills.py — run all eighteen functional skills offline, and fail if any of them cannot.
+"""demo_skills.py — run all nineteen functional skills offline, and fail if any of them cannot.
 
 `scripts/demo.py` walks the compose chain (a governed metric becomes an artifact,
 becomes a chart, becomes a PDF) and is the best way to *see* what the plugin
@@ -29,7 +29,7 @@ contract `kattfot:verify` reads.
 
 Usage
 -----
-    python3 scripts/demo_skills.py                 # the gate: all eighteen
+    python3 scripts/demo_skills.py                 # the gate: all nineteen
     python3 scripts/demo_skills.py --only catalog,funnel-pulse
     python3 scripts/demo_skills.py --allow-missing-optional
     python3 scripts/demo_skills.py --json
@@ -37,7 +37,7 @@ Usage
 `visualize-metric` needs matplotlib and `export-report` needs fpdf2 — offline
 dependencies, not network ones, so by default a missing one is a failure with the
 install command. `--allow-missing-optional` downgrades that to a reported gap, and
-the summary then says how many of the eighteen actually ran.
+the summary then says how many of the nineteen actually ran.
 """
 
 from __future__ import annotations
@@ -65,7 +65,7 @@ SPINE_WINDOW = ["--time-range", "last_16_weeks", "--today", AS_OF]
 
 DEMO_METRIC = "cart_to_checkout_start_conversion"
 
-#: The eighteen functional skills, in dependency order — the compose chain first,
+#: The nineteen functional skills, in dependency order — the compose chain first,
 #: because `verify` needs an artifact to check, and `explore` before `promote`,
 #: because promotion consumes the exploratory artifact.
 SKILL_ORDER = (
@@ -87,6 +87,7 @@ SKILL_ORDER = (
     "funnel-nowcast",
     "explore",
     "promote",
+    "usage",
 )
 
 #: Skills that ship as a documented outline only — a `SKILL.md` exists on disk, but
@@ -753,6 +754,26 @@ def step_promote(r: Runner, state: dict):
     )
 
 
+def step_usage(r: Runner, state: dict):
+    """The usage report over the committed usage logs. Not over this gate's own log:
+    every line there is a developer-script run, which the report leaves out."""
+    logs = REPO_ROOT / "data" / "kattfot" / "sample" / "usage"
+    args = [helper("usage", "usage_report.py"), logs / "audit-log.jsonl",
+            "--job-log", logs / "job-log.csv"]
+    out = r.json(args)
+    assert out["fixture_backed"] is True and out["watermark"]
+    assert abs(sum(lane["share"] for lane in out["lanes"].values()) - 1) < 1e-9
+    md = state["outputs"] / f"{AS_OF}-usage.md"
+    md.write_text(r.run(args + ["--format", "markdown"]).stdout)
+    assert "FIXTURE DATA" in md.read_text()
+    return (
+        f"{out['runs']} runs by {out['distinct_users']} users; cannot-answer rate "
+        f"{_pct(out['cannot_answer_rate'])}; {out['developer_script_runs']} "
+        f"developer-script runs left out",
+        {"report": md},
+    )
+
+
 STEPS = {
     "setup": step_setup,
     "catalog": step_catalog,
@@ -772,6 +793,7 @@ STEPS = {
     "funnel-nowcast": step_funnel_nowcast,
     "explore": step_explore,
     "promote": step_promote,
+    "usage": step_usage,
 }
 
 
@@ -808,7 +830,7 @@ def rel(path) -> str:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--only", default=None,
-                    help="comma-separated skill names to run (default: all eighteen)")
+                    help="comma-separated skill names to run (default: all nineteen)")
     ap.add_argument("--allow-missing-optional", action="store_true",
                     help="report a missing matplotlib/fpdf2 as a gap instead of failing")
     ap.add_argument("--json", action="store_true", help="machine-readable summary")
@@ -850,7 +872,7 @@ def main() -> int:
                             "outputs": {k: rel(v) for k, v in produced.items()}})
         except Exception as exc:  # noqa: BLE001
             # Broad on purpose: one skill failing must not stop the summary, because
-            # "which of the eighteen are broken" is the whole output of this script.
+            # "which of the nineteen are broken" is the whole output of this script.
             results.append({"skill": skill, "status": "FAIL",
                             "detail": f"{type(exc).__name__}: {exc}", "outputs": {}})
 

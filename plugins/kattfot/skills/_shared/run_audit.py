@@ -93,7 +93,7 @@ def write(result: dict, *, outcome: str, rule: str | None = None, build=None) ->
 
 def audited(script: str, lane: str | None):
     """`lane` is governed, spine or exploratory; None for a skill that answers no
-    question (promote)."""
+    question (promote), which the usage report leaves out of the lane shares."""
 
     def decorate(main):
         @functools.wraps(main)
