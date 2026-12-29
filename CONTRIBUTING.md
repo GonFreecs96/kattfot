@@ -126,10 +126,10 @@ python3 scripts/scrub_check.py --commits origin/main..HEAD
 - **Claims** — every file under `knowledge/claims/` fits the schema, moved through legal
   states, is about something that exists, and links both ways with the entry it became;
   nothing under `plugins/` reads the folder (`tests/test_validate_claims.py`).
-- **Cross-references** — the ids definitions use to name each other resolve, and an
+- **Cross-references** — the names definitions use for each other resolve, and an
   entity or guardrail nothing uses says so in its own file
   (`tests/test_connected_index.py`; run `python3 scripts/check_index.py` to see the names).
-  [`docs/connected-index.md`](docs/connected-index.md) lists the fields it does not read.
+  [`docs/connected-index.md`](docs/connected-index.md) lists what it does not check.
 - **The scrub gate itself** — `tests/test_scrub_check.py::test_this_repo_is_clean`
   runs `scripts/scrub_check.py` as a test, so a leak fails `pytest`, not just
   a separate CI step you might skip.

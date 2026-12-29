@@ -16,7 +16,10 @@ Branch `tier-0-research-pass`, then `scrub-gate-shapes`.
   uploads it. Design in `docs/connected-index.md`.
 - `scripts/check_index.py`, its first reader, inside `pytest` too: fails on a name that
   resolves to nothing, and on an entity, guardrail or funnel spec nothing uses, unless its
-  own file says so.
+  own file says so. Columns of a view with no committed fixture are listed as not checked.
+- A guardrail entry with a field its kind does not have, a cutover `date` with a time, a
+  view created in two files, and a metric or entity file with frontmatter but no `name:` or
+  `entity:` stop the index build, and so fail `pytest`.
 - Coverage entries may carry `metrics:`, the registered metrics that answer the ask.
   `checkout_funnel_conversion` lists the three its text already named.
 - The claims layer: `knowledge/claims/<area>/<id>.yaml`, one fact per file with its

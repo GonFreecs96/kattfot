@@ -10,8 +10,8 @@ design; `scripts/check_index.py` is the first reader.
     python3 scripts/build_index.py                  # writes outputs/connected-index.json
     python3 scripts/build_index.py --out index.json
 
-Exit codes: 0 written, 2 a definition could not be read as its type, so nothing was
-written. A name that points at nothing is not an error here: the relation is written as
+Exit codes: 0 written, 2 a definition could not be read as its type, or the output path
+could not be written. A name that points at nothing is not an error here: the relation is written as
 stated, and `check_index.py` is what fails on it.
 
 The output is a build artifact, never committed: the same files give the same bytes. It
@@ -72,6 +72,10 @@ RELATIONS = {
 ENTRY_TYPES = {"guardrail": "guardrail", "coverage": "coverage_entry", "glossary": "glossary_term"}
 
 
+#: Files beside the definitions that are prose, whatever frontmatter they carry.
+DOCUMENTATION = ("README.md", "LINEAGE.md")
+
+
 class DefinitionError(Exception):
     """A definition does not have its type's shape, so there is no index to write."""
 
@@ -123,13 +127,26 @@ class Fields:
 
     def __init__(self, data, path: str, where: str = ""):
         self.data, self.path, self.where = data, path, where
+        self.label = f"`{where.rstrip('.')}`" if where else "the definition"
         if not isinstance(data, dict):
-            what = f"`{where.rstrip('.')}`" if where else "the definition"
-            raise DefinitionError(f"{path}: {what} must be a mapping, not {data!r}")
+            raise DefinitionError(f"{path}: {self.label} must be a mapping, not {data!r}")
 
     def fail(self, key: str, want: str) -> DefinitionError:
         return DefinitionError(f"{self.path}: `{self.where}{key}` must be {want}, "
                                f"not {self.data.get(key)!r}")
+
+    def only(self, *keys: str) -> None:
+        extra = sorted(str(key) for key in set(self.data) - set(keys))
+        if extra:
+            raise DefinitionError(f"{self.path}: {self.label} has no field {', '.join(extra)}; "
+                                  f"it may have {', '.join(sorted(keys))}")
+
+    def keys(self) -> list[str]:
+        for key in self.data:
+            if not isinstance(key, str) or not key:
+                raise DefinitionError(f"{self.path}: {self.label} has the key {key!r}, "
+                                      "which must be text")
+        return list(self.data)
 
     def text(self, key: str) -> str:
         value = self.data.get(key)
@@ -153,19 +170,20 @@ class Fields:
         return value
 
     def names(self, key: str) -> tuple[str, ...]:
-        value = self.data.get(key) or []
+        value = [] if self.data.get(key) is None else self.data[key]
         if not isinstance(value, list) or not all(isinstance(v, str) and v for v in value):
             raise self.fail(key, "a list of names")
         return tuple(value)
 
     def rows(self, key: str) -> list[Fields]:
-        value = self.data.get(key) or []
+        value = [] if self.data.get(key) is None else self.data[key]
         if not isinstance(value, list):
             raise self.fail(key, "a list")
         return [Fields(row, self.path, f"{self.where}{key}[{i}].") for i, row in enumerate(value)]
 
     def sub(self, key: str) -> Fields:
-        return Fields(self.data.get(key) or {}, self.path, f"{self.where}{key}.")
+        value = self.data.get(key)
+        return Fields({} if value is None else value, self.path, f"{self.where}{key}.")
 
 
 class Link(NamedTuple):
@@ -184,15 +202,16 @@ class View:
     name: str
     path: str
     live: bool  # False: only a declared spine's contract names it
-    columns: frozenset = frozenset()
+    columns: frozenset | None = None  # None: no committed fixture, so nobody can say
 
     def concepts(self) -> Iterator[Concept]:
-        yield Concept(f"view:{self.name}", (self.path,), "live" if self.live else "declared")
-        for column in self.columns:
+        yield Concept(f"view:{self.name}", (self.path,), "live" if self.live else "declared",
+                      {"columns_known": self.columns is not None})
+        for column in self.columns or ():
             yield Concept(f"column:{self.name}.{column}", (self.path,))
 
     def relations(self, views: Views) -> Iterator[Relation]:
-        for column in self.columns:
+        for column in self.columns or ():
             yield Relation(f"column:{self.name}.{column}", "column_of", f"view:{self.name}",
                            self.path, "column")
 
@@ -200,12 +219,19 @@ class View:
 class Views(dict):
     """Every view by name, and the one way a column name becomes relations."""
 
-    def columns(self, source: str, among, column: str, path: str, where: str) -> Iterator[Relation]:
-        """`source` reads `column` from the live views in `among` that have it. When none
-        does, the relation names the first, and dangles. When none of them is live there
-        is no column list to hold the name against: the view itself is what gets reported."""
+    def having(self, column: str, among) -> list[str]:
+        """The live views in `among` that have it; failing that, one whose columns are not
+        known, so may have it; failing that, none."""
         live = [name for name in among if name in self and self[name].live]
-        for view in [n for n in live if column in self[n].columns] or live[:1]:
+        return ([name for name in live if column in (self[name].columns or ())]
+                or [name for name in live if self[name].columns is None][:1])
+
+    def columns(self, source: str, among, column: str, path: str, where: str) -> Iterator[Relation]:
+        """`source` reads `column` from the views in `among`. When none has it the relation
+        names the first live one, and dangles. When none is live no relation is written:
+        the view itself is what gets reported."""
+        live = [name for name in among if name in self and self[name].live]
+        for view in self.having(column, among) or live[:1]:
             yield Relation(source, "reads_column", f"column:{view}.{column}", path, where)
 
 
@@ -324,7 +350,7 @@ class Spine:
     name: str  # "module/spine"
     path: str
     status: str
-    spec: str  # a file name in config/
+    spec: str  # a file name in config/, as stated
     primary_entity: str
     handoff: tuple[str, str] | None  # (spine, join key)
 
@@ -341,7 +367,7 @@ class Spine:
     def relations(self, views: Views) -> Iterator[Relation]:
         me = f"spine:{self.name}"
         yield Relation(me, "in_module", f"module:{self.name.partition('/')[0]}", self.path, "spines")
-        yield Relation(me, "specified_by", f"funnel_spec:{Path(self.spec).stem}", self.path, "spec")
+        yield Relation(me, "specified_by", f"funnel_spec:{self.spec}", self.path, "spec")
         yield Relation(me, "primary_entity", f"entity:{self.primary_entity}", self.path,
                        "primary_entity")
         if self.handoff:
@@ -351,7 +377,7 @@ class Spine:
 
 @dataclass(frozen=True)
 class FunnelSpec:
-    name: str
+    name: str  # the file's, extension included: a spine names it that way
     path: str
     status: str | None  # its spine's; None when no spine names this file
     source_view: str
@@ -362,13 +388,13 @@ class FunnelSpec:
 
     @classmethod
     def load(cls, f: Fields, status: str | None) -> FunnelSpec:
-        columns = [("cohort_column", f.text("cohort_column"))]
+        columns = [(key, f.text(key)) for key in ("cohort_column", "maturity_flag")]
         columns += [("stages", s.text("flag")) for s in f.rows("stages")]
         columns += [("transitions", t.text(end)) for t in f.rows("transitions")
                     for end in ("from", "to")]
         columns += [(key, c) for key in ("allowed_dimensions", "allowed_filters")
                     for c in f.names(key)]
-        return cls(Path(f.path).stem, f.path, status, f.text("source_view"),
+        return cls(Path(f.path).name, f.path, status, f.text("source_view"),
                    f.text("primary_entity"), f.names("entities"),
                    tuple(Link(r.text("from"), r.text("to"),
                               {"kind": r.text("kind"), "via": r.text("via")})
@@ -433,6 +459,11 @@ class Guardrail:
 
     @classmethod
     def load(cls, kind: str, f: Fields) -> Guardrail:
+        # A misspelt `applies_to_*` would turn a scoped note into a reference-only one.
+        f.only("id", "entity", "claim", *(("date", "label", "effect") if kind == "feed_cutover"
+                                          else ("message", "applies_to_views", "applies_to_columns")))
+        if isinstance(f.data.get("date"), vc.dt.datetime):
+            raise f.fail("date", "a date with no time")
         dated = guardrails.cutovers_in_window(
             {"feed_cutovers": [f.data]}, vc.dt.date.min, vc.dt.date.max)
         scoped = {"applies_to_views", "applies_to_columns"} & set(f.data)
@@ -455,8 +486,7 @@ class Guardrail:
             for view in matched or [name]:
                 yield Relation(me, "applies_to", f"view:{view}", self.path, "applies_to_views")
         for column in self.columns:
-            having = [v for v in views if column in views[v].columns]
-            for view in having or ["*"]:
+            for view in views.having(column, views) or ["*"]:
                 yield Relation(me, "applies_to", f"column:{view}.{column}", self.path,
                                "applies_to_columns")
         yield from _came_from(me, self.claim, self.path)
@@ -483,10 +513,14 @@ class CoverageEntry:
 
     def relations(self, views: Views) -> Iterator[Relation]:
         """A stream outside the views' own datasets is an upstream feed with no definition
-        here, so it stays a detail. The fields of an entry that is not queryable yet are
+        here, so it stays a detail, unless its table has a view's name: then the dataset is
+        missing or wrong, and it is written as stated, to dangle. The fields of an entry that is not queryable yet are
         what is missing, so only a queryable entry's are held against the views."""
-        me, datasets = f"coverage_entry:{self.id}", {v.partition(".")[0] for v in views}
-        curated = [s for s in self.streams if s.partition(".")[0] in datasets]
+        me = f"coverage_entry:{self.id}"
+        datasets = {v.partition(".")[0] for v in views}
+        tables = {v.rpartition(".")[2].lower() for v in views}
+        curated = [s for s in self.streams if s.partition(".")[0] in datasets
+                   or s.rpartition(".")[2].lower() in tables]
         for stream in curated:
             yield Relation(me, "reads", f"view:{stream}", self.path, "streams")
         for column in self.fields if self.status in coverage.QUERYABLE else ():
@@ -549,17 +583,23 @@ def _config(root: Path, name: str) -> Fields:
 
 def _documents(root: Path, folder: str, key: str) -> Iterator[Fields]:
     """The markdown files under `folder` whose frontmatter has `key`: the plugin's own test
-    for a definition. One without it, such as a README, is documentation."""
+    for a definition. It skips any other in silence. Here a file that starts like a
+    definition and is not one is refused, unless its name says it is documentation."""
     for path in vc._paths_under(root / folder):
-        data = vc._frontmatter(path) if path.suffix == ".md" else {}
+        if path.suffix != ".md":
+            continue
+        data, rel = vc._frontmatter(path), path.relative_to(root).as_posix()
         if data.get(key):
-            yield Fields(data, path.relative_to(root).as_posix())
+            yield Fields(data, rel)
+        elif path.name not in DOCUMENTATION and path.read_text(
+                encoding="utf-8").lstrip("\ufeff \t\r\n").startswith("---"):
+            raise DefinitionError(f"{rel}: has frontmatter and no `{key}` the plugin can read")
 
 
 def _modules_and_spines(root: Path) -> tuple[list[Module], list[Spine]]:
     modules, spines = [], []
     registry = _config(root, "modules.yaml").sub("modules")
-    for name in registry.data:
+    for name in registry.keys():
         module = registry.sub(name)
         lineage = root / QUERY_METRIC / "metrics" / name / "LINEAGE.md"
         rules = (re.findall(r"^### `(\w+)`", lineage.read_text(encoding="utf-8"), re.MULTILINE)
@@ -567,21 +607,22 @@ def _modules_and_spines(root: Path) -> tuple[list[Module], list[Spine]]:
         modules.append(Module(name, registry.path, module.text("label"),
                               lineage.relative_to(root).as_posix(), tuple(rules)))
         spines += [Spine.load(name, key, module.sub("spines").sub(key))
-                   for key in module.sub("spines").data]
+                   for key in module.sub("spines").keys()]
     return modules, spines
 
 
 def _funnel_specs(root: Path, spines: list[Spine]) -> list[FunnelSpec]:
-    """Every spec a spine names, and any other file with a spec's name."""
-    status = {spine.spec: spine.status for spine in spines}
-    names = {p.name for p in (root / CONFIG).glob("*-funnel-spec.yaml")}
-    names |= {name for name in status if (root / CONFIG / name).is_file()}
-    return [FunnelSpec.load(_config(root, name), status.get(name)) for name in sorted(names)]
+    """Every file in config/ that a spine names, or that has a spec's name. One that two
+    spines share is live when either is."""
+    status = {spine.spec: spine.status for spine in sorted(spines, key=lambda s: s.status == "live")}
+    names = sorted(p.name for p in (root / CONFIG).iterdir()
+                   if p.name in status or p.name.endswith("-funnel-spec.yaml"))
+    return [FunnelSpec.load(_config(root, name), status.get(name)) for name in names]
 
 
 def _views(root: Path, specs: list[FunnelSpec]) -> Views:
     """The views with shipped DDL, and those only a declared spine's spec names. A view's
-    columns are the header of its committed fixture."""
+    columns are the header of its committed fixture, and not known until there is one."""
     try:
         known = vc.known_things(root)
     except TypeError:  # from putting the names in a set
@@ -595,7 +636,7 @@ def _views(root: Path, specs: list[FunnelSpec]) -> Views:
         for spec in specs if spec.status == "declared"})
     for name, ddl in vc.view_ddl(root).items():
         views[name] = View(name, ddl.relative_to(root).as_posix(), True,
-                           frozenset(columns.get(name, ())))
+                           frozenset(columns[name]) if name in columns else None)
     return views
 
 
@@ -613,7 +654,7 @@ def load_definitions(root: Path = vc.REPO_ROOT) -> tuple[list, Views]:
         *modules, *spines, *specs, *views.values(),
         *(Metric.load(f) for f in _documents(root, f"{QUERY_METRIC}/metrics", "name")),
         *(Entity.load(f) for f in _documents(root, f"{QUERY_METRIC}/entities", "entity")),
-        *(Funnel.load(name, funnels.sub(name)) for name in funnels.data),
+        *(Funnel.load(name, funnels.sub(name)) for name in funnels.keys()),
         *(Guardrail.load("feed_cutover", f) for f in registers.rows("feed_cutovers")),
         *(Guardrail.load("note", f) for f in registers.rows("notes")),
         *(CoverageEntry.load(f) for f in _config(root, "coverage.yaml").rows("coverage")),
@@ -670,8 +711,12 @@ def main(argv=None) -> int:
         print(f"ERROR: {exc}. No index was written.", file=sys.stderr)
         return 2
     out = args.out or args.root / DEFAULT_OUT
-    out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_bytes(to_bytes(index))
+    try:
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_bytes(to_bytes(index))
+    except OSError as exc:
+        print(f"ERROR: the index cannot be written ({exc}).", file=sys.stderr)
+        return 2
     print(f"Wrote {out}: {len(index['concepts'])} concepts, {len(index['relations'])} relations.")
     return 0
 

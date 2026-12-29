@@ -2,15 +2,15 @@
 
 *What `scripts/build_index.py` compiles, why it is compiled, and who reads it today.*
 
-A definition here lives in its own file and names others by id: a metric names its entity,
-a spine names its funnel spec, a guardrail names the claim it came from. The connected
+Definitions here name each other. A metric names its entity by id, a guardrail the claim it
+came from, and a spine the file that holds its funnel spec. The connected
 index is those names in one place. It is one JSON file of **concepts** (the things
 defined, each with a stable id) and **relations** (which definition names which, and in
 what field).
 
 ```bash
 python3 scripts/build_index.py     # writes outputs/connected-index.json
-python3 scripts/check_index.py     # builds it in memory and checks every name
+python3 scripts/check_index.py     # builds it in memory and checks the names in it
 ```
 
 ## Why it is compiled and not kept by hand
@@ -31,7 +31,7 @@ A concept's id is `<type>:<name>`, such as `metric:payment_approval_rate`.
 | Concept | Defined in | Its name |
 |---|---|---|
 | `module`, `spine` | `config/modules.yaml` | the key; `<module>/<spine>` |
-| `funnel_spec` | `config/*-funnel-spec.yaml` | the file's name |
+| `funnel_spec` | `config/*-funnel-spec.yaml`, or any file there a spine names | the file's name, with its extension |
 | `funnel` | `config/funnels.yaml` | the key |
 | `metric`, `entity` | one file each under `skills/query-metric/` | `name:`, `entity:` |
 | `business_rule` | a module's `LINEAGE.md`, or the entity it constrains | the rule's id |
@@ -56,9 +56,26 @@ table in `scripts/build_index.py`. One relation looks like this:
 ```
 
 A name that points at nothing is still written, as stated. The builder's job is to say what
-the files say; judging it is the reader's. What does stop the build, with exit code 2 and no
-file, is a definition that does not have its type's shape: a missing or mistyped field, a
-status outside its list, an id used twice.
+the files say; judging it is the reader's. There are two exceptions. The column names of a
+definition whose own view is undefined or only declared are left out, because the view is
+what gets reported or what has no columns yet. And a guardrail's column that no view has is
+written as `column:*.<name>`, because the guardrail names no view.
+
+What does stop the build, with exit code 2 and no file:
+
+- a field the index reads that is missing where it is required, or has the wrong type;
+- the status of a spine, entity, coverage entry or claim outside its list. A metric's status
+  is carried as written, and the catalog linter (`tests/test_metric_catalog.py`) checks it;
+- an id used twice within a type, and a view created twice. A business rule is the
+  exception: it may be stated in a lineage note and on any number of entities, and is one
+  concept with every file listed;
+- a field a guardrail entry does not have, because a misspelt `applies_to_columns` would
+  quietly turn the note into a reference-only one. Other definitions are not held to a list
+  of fields, so a misspelt optional field there, or a misspelt section of a register, is not
+  noticed;
+- a file under `metrics/` or `entities/` that opens with frontmatter and has no `name:` or
+  `entity:` the plugin can read. `README.md`, `LINEAGE.md` and a file with no frontmatter
+  are documentation, and are skipped.
 
 The files are read strictly, with the readers of `scripts/validate_claims.py`. The plugin's
 own loaders turn a broken advisory register into an empty one, which is right at query time
@@ -73,6 +90,10 @@ and would here read as "nothing names that".
   a view that is only declared;
 - an **orphan**: an entity no metric measures or touches, a guardrail that can match
   nothing, a funnel spec no spine names.
+
+It lists each view whose columns nobody can check yet, which is one with no committed
+fixture. [`adding-a-module.md`](adding-a-module.md) writes the DDL before the fixture, so
+that is a normal state on the way and does not fail.
 
 Two kinds of orphan say so in their own file, so they are listed and do not fail: an entity
 with `metric_backed: false`, and a guardrail note with neither `applies_to_*` key, which
@@ -94,17 +115,24 @@ the plugin. That is a separate change.
 - **Names in prose.** A metric named in a `serve:` or `message:` text is not a relation.
   Only the fields are read, so a coverage entry has relations to metrics only where it lists
   them in `metrics:`.
-- **The rest of a funnel spec.** Its view, its entities and the columns of its stages,
-  transitions and allow-lists are relations. The transition a KPI names is not checked. The
-  lag each stage needs is, by `tests/test_module_registry.py`.
-- **Join keys, sources and access.** A relationship's `via` and a handoff's `on` are carried
-  as detail and not resolved here. A business rule's `source:` is not read at all, and
-  neither is `config/exploration.yaml`.
-- **Columns of a view with no fixture.** A declared view has no column list, so names of its
-  columns are not checked.
+- **Fields it does not read.** Other tests may read them; the index does not.
+  - Of a funnel spec: `legacy_exclude_column`, a stage's `settle_column`, `string_cast`,
+    `pulse.by`, `nowcast.stages` and `nowcast.default_stage`, the `by` of
+    `lag_days_overrides`, the `maturity_stage` of a stage or transition, and `kpis`.
+  - Of a metric: `time_column` and `maturity_stage`.
+  - Of a spine: `skills` and `excluded`.
+  - Of a business rule on an entity: `source`.
+  - All of `config/exploration.yaml`.
+- **Join keys.** A relationship's `via` and a handoff's `on` are carried as detail and not
+  resolved here.
+- **Columns of a view with no fixture.** Nobody can say what they are, so names of them are
+  not checked. While a live view is in that state, neither is a guardrail's column that no
+  other view has, nor a column of a definition that reads that view among others.
 - **Upstream feeds.** A coverage entry's stream outside the views' own dataset has no
-  definition in this repo. It is kept as detail.
+  definition in this repo. It is kept as detail and not checked. A stream whose table has a
+  known view's name is taken for that view with its dataset missing or wrong, and dangles.
 - **The fields of a coverage entry that is not `live` or `partial`.** They name what is
   missing, which is why the entry is there.
-- **Whether a guardrail fires.** It counts as matching when a live view has the column or
-  the name it asks for. No query is built to see.
+- **Whether a guardrail fires.** A note counts as matching when a live view has the column or
+  the name it asks for. A feed cutover counts on a readable date alone, whatever the date. No
+  query is built to see.

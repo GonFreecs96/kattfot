@@ -416,11 +416,11 @@ that can break a query is worse than none.
 
 ### The connected index
 
-Every definition names others by id: a metric its entity and view, a spine its funnel
-spec, a guardrail what it applies to. `scripts/build_index.py` compiles all of them into
+Definitions name each other: a metric its entity and view, a spine the file of its funnel
+spec, a guardrail what it applies to. `scripts/build_index.py` compiles them into
 one JSON file of concepts and relations. `scripts/check_index.py`, which `pytest` runs,
-fails when a name in one of the fields it reads points at nothing, or when an entity or
-guardrail is left unused without saying so. The file is git-ignored and rebuilt from the
+fails when a name it checks points at nothing, or when an entity or guardrail is left
+unused without saying so; the page below lists what it does not check. The file is git-ignored and rebuilt from the
 definitions, never edited. It carries claims, so it is repo tooling and no skill reads it.
 See [`docs/connected-index.md`](docs/connected-index.md).
 

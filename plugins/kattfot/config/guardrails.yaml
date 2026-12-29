@@ -33,6 +33,9 @@
 # reviews the rule next. The matchers ignore it, and claims themselves are not
 # shipped with the plugin.
 #
+# An entry has no other fields than the ones used below and `claim:`. `pytest` fails on
+# any other, because a misspelt `applies_to_columns` would leave a note that never fires.
+#
 # THE CONTENT BELOW DESCRIBES THIS TEMPLATE'S FICTIONAL D2C BOOK. The dates and
 # effects are authored to be coherent with `scripts/generate_fixtures.py` — the
 # checkout-version cutover in particular is the generator's real one, so a query

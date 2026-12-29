@@ -247,9 +247,13 @@ def _frontmatter(path: Path) -> dict:
 
 def view_ddl(root: Path = REPO_ROOT) -> dict[str, Path]:
     """Each view this repo ships DDL for -> the file that creates it."""
-    folder = root / "plugins/kattfot/skills/query-metric/views"
-    return {view: ddl for ddl in sorted(folder.glob("*.sql"))
-            for view in re.findall(r"CREATE OR REPLACE VIEW `[^`]*?(\w+\.\w+)`", ddl.read_text())}
+    folder, found = root / "plugins/kattfot/skills/query-metric/views", {}
+    for ddl in sorted(folder.glob("*.sql")):
+        for view in re.findall(r"CREATE OR REPLACE VIEW `[^`]*?(\w+\.\w+)`", ddl.read_text()):
+            if view in found:
+                raise ClaimsError(f"{view} is created twice, in {found[view].name} and {ddl.name}")
+            found[view] = ddl
+    return found
 
 
 def known_things(root: Path = REPO_ROOT) -> dict[str, set]:

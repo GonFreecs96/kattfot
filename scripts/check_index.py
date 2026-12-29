@@ -19,6 +19,9 @@ Two kinds of orphan say so in their own file, and are listed without failing: an
 with `metric_backed: false`, and a guardrail note with neither `applies_to_*` key, which
 `guardrails.yaml` calls reference-only.
 
+A column of a view with no committed fixture is neither: nobody can say whether it exists,
+so each such view is listed as not checked.
+
 Exit codes: 0 clean, 1 at least one dangling relation or orphan, 2 there was no index to
 check.
 """
@@ -36,12 +39,27 @@ import build_index
 #: Statuses of a concept that is in use now, so what it reads must be there now.
 IN_USE = ("live", "partial")
 
+#: What this file reads from each row, by type.
+ROWS = {
+    "concepts": {"id": str, "type": str, "status": (str, type(None)), "defined_in": list,
+                 "detail": dict},
+    "relations": {"from": str, "type": str, "to": str, "stated_in": str, "field": str},
+}
+
+
+def _unknown(concepts: dict, name: str) -> bool:
+    """Is `name` a column of a view whose columns nobody can list?"""
+    kind, _, column = name.partition(":")
+    view = concepts.get(f"view:{column.rpartition('.')[0]}")
+    return kind == "column" and view is not None and not view["detail"].get("columns_known")
+
 
 def dangling(index: dict) -> list[str]:
     concepts, problems = {c["id"]: c for c in index["concepts"]}, []
     for r in index["relations"]:
         said = f"{r['stated_in']}: `{r['field']}` of {r['from']}"
-        missing = [end for end in (r["from"], r["to"]) if end not in concepts]
+        missing = [end for end in (r["from"], r["to"])
+                   if end not in concepts and not _unknown(concepts, end)]
         if missing:
             problems.append(f"{said} names {missing[0]}, which nothing defines")
         elif (r["type"] == "reads" and concepts[r["to"]]["status"] == "declared"
@@ -57,13 +75,13 @@ def orphans(index: dict) -> tuple[list[str], list[str]]:
             if r["type"] in ("measures", "touches") and r["from"].startswith("metric:")}
     specified = {r["to"] for r in index["relations"] if r["type"] == "specified_by"}
     matching = {r["from"] for r in index["relations"]
-                if r["type"] == "applies_to" and r["to"] in concepts
-                and concepts[r["to"]]["status"] != "declared"}
+                if r["type"] == "applies_to" and (_unknown(concepts, r["to"]) or (
+                    r["to"] in concepts and concepts[r["to"]]["status"] != "declared"))}
     found, stated = [], []
     for c in index["concepts"]:
         where, detail = f"{c['defined_in'][0]}: {c['id']}", c["detail"]
         if c["type"] == "entity" and c["id"] not in used:
-            if detail["metric_backed"]:
+            if detail.get("metric_backed", True):
                 found.append(f"{where} is used by no metric; use it, or say `metric_backed: false`")
             else:
                 stated.append(f"{c['id']} (metric_backed: false)")
@@ -86,6 +104,12 @@ def read_index(path: Path) -> dict:
         isinstance(index.get(key), list) for key in ("concepts", "relations")
     ):
         raise build_index.DefinitionError(f"{path} is not a format {build_index.FORMAT} index")
+    for key, shape in ROWS.items():
+        for i, row in enumerate(index[key]):
+            if not isinstance(row, dict) or row.get("defined_in") == [] or not all(
+                name in row and isinstance(row[name], want) for name, want in shape.items()
+            ):
+                raise build_index.DefinitionError(f"{path}: `{key}[{i}]` is not a row of an index")
     return index
 
 
@@ -106,6 +130,9 @@ def main(argv=None) -> int:
         print(line)
     for line in stated:
         print(f"unused, and says so: {line}")
+    for c in index["concepts"]:
+        if c["type"] == "view" and not c["detail"].get("columns_known"):
+            print(f"not checked: names of columns of {c['id']}, which has no committed fixture")
     if problems:
         print(f"\nFAIL: {len(problems)} dangling relation(s) or orphan(s).", file=sys.stderr)
         return 1

@@ -6,6 +6,7 @@ it. The unbroken copy is asserted clean first. Counts are worked out here from t
 definition files, by reading them again, and never written down.
 """
 
+import datetime as dt
 import json
 import os
 import re
@@ -247,13 +248,26 @@ DANGLING = {
                           "column:analytics.cart_checkout_session_spine.opened_flag"),
     "reads_column coverage": (COVERAGE, lambda d: d["coverage"][1]["fields"].append("packed_at"),
                               "column:analytics.cart_checkout_session_spine.packed_at"),
+    "reads_column maturity": (CHECKOUT_SPEC, lambda d: d.update(maturity_flag="nope"),
+                              "column:analytics.cart_checkout_session_spine.nope"),
+    # a known view with no dataset, or in the wrong one, is not an upstream feed
+    **{f"reads {stream}": (COVERAGE, lambda d, stream=stream: d["coverage"].append(
+        {"id": "new", "asks": ["new"], "status": "live", "fields": ["nope"], "streams": [stream]}),
+        f"view:{stream}")
+       for stream in ("cart_checkout_session_spine", "analytcs.cart_checkout_session_spine",
+                      "warehouse.analytics.Cart_Checkout_Session_Spine")},
     "relates_to": (ENTITY, lambda d: d["relationships"][0].update(to="warehouse"),
                    "entity:warehouse"),
     "relates_to spec": (CHECKOUT_SPEC, lambda d: d["relationships"][0].update({"from": "cart"}),
                         "entity:cart"),
     "shipped_as": (SHIPPED, lambda d: d["shipped"].update(id="made_up"), "guardrail:made_up"),
     "specified_by": (MODULES, lambda d: d["modules"]["checkout"]["spines"]["session"]
-                     .update(spec="cart-funnel-spec.yaml"), "funnel_spec:cart-funnel-spec"),
+                     .update(spec="cart-funnel-spec.yaml"), "funnel_spec:cart-funnel-spec.yaml"),
+    # the right file under a name that is not quite its own
+    **{f"specified_by {spec}": (MODULES, lambda d, spec=spec: d["modules"]["checkout"]["spines"][
+        "session"].update(spec=spec), f"funnel_spec:{spec}")
+       for spec in ("checkout-funnel-spec.yml", "checkout-funnel-spec",
+                    "specs/checkout-funnel-spec.yaml", "./checkout-funnel-spec.yaml")},
     "touches": (METRIC, lambda d: d["relationships"].append("warehouse"), "entity:warehouse"),
     "touches spec": (CHECKOUT_SPEC, lambda d: d["entities"].append("warehouse"),
                      "entity:warehouse"),
@@ -298,6 +312,63 @@ def test_a_live_definition_cannot_read_a_view_that_is_only_declared(repo):
     assert any(METRIC in p and f"view:{declared}, which is declared" in p for p in found), found
 
 
+@pytest.mark.parametrize("order", [("live", "declared"), ("declared", "live")])
+def test_a_spec_two_spines_share_is_live_when_either_is(repo, order):
+    def share(d):
+        spines = d["modules"]["browse"]["spines"]
+        session = spines.pop("session")
+        for status in order:
+            spines[status] = {**session, "status": status, "default": status == "live"}
+
+    edit(repo, MODULES, share)
+    found = ci.dangling(bi.compile_index(repo))
+    assert any(p.startswith(BROWSE_SPEC) and "view:analytics.browse_session_spine" in p
+               for p in found), found
+
+
+def test_an_upstream_feed_is_kept_as_detail_and_not_checked(repo):
+    edit(repo, COVERAGE, lambda d: d["coverage"][0].update(streams=["raw_shop.returns"]))
+    index = bi.compile_index(repo)
+    assert ci.dangling(index) == []
+    entry = next(c for c in index["concepts"]
+                 if c["id"] == "coverage_entry:checkout_funnel_conversion")
+    assert entry["detail"]["streams"] == ["raw_shop.returns"]
+
+
+NEW_VIEW = "analytics.returns_weekly"
+
+
+@pytest.fixture
+def view_without_fixture(repo):
+    """Where `docs/adding-a-module.md` leaves a contributor between its steps 4 and 6."""
+    (repo / QUERY_METRIC / "views/returns_weekly.sql").write_text(
+        f"CREATE OR REPLACE VIEW `project.{NEW_VIEW}` AS SELECT 1\n")
+    return repo
+
+
+@pytest.mark.parametrize(
+    "rel, change",
+    [
+        (METRIC, lambda d: d.update(source_view=NEW_VIEW)),
+        (ENTITY, lambda d: d.update(source_views=[NEW_VIEW])),
+        (GUARDRAILS, lambda d: d["notes"][0].update(applies_to_columns=["returns_opened"])),
+        (COVERAGE, lambda d: d["coverage"][0].update(streams=[NEW_VIEW], fields=["returns_opened"])),
+        (CLAIM, lambda d: d.update(about={"kind": "column", "id": f"{NEW_VIEW}.returns_opened"})),
+    ],
+)
+def test_columns_of_a_view_with_no_fixture_are_unknown_not_missing(
+    view_without_fixture, capsys, rel, change
+):
+    edit(view_without_fixture, rel, change)
+    assert ci.main(["--root", str(view_without_fixture)]) == 0
+    assert f"not checked: names of columns of view:{NEW_VIEW}" in capsys.readouterr().out
+
+
+def test_a_known_column_is_still_checked_beside_a_view_with_no_fixture(view_without_fixture):
+    edit(view_without_fixture, METRIC, lambda d: d.update(numerator_column="payments_ok"))
+    assert len(ci.dangling(bi.compile_index(view_without_fixture))) == 1
+
+
 def test_the_fields_of_an_entry_that_is_not_queryable_are_not_held_against_a_view(repo):
     """`flag_gated`, `blocked` and the like name what is not there yet; that is their point."""
     edit(repo, COVERAGE, lambda d: next(
@@ -328,7 +399,7 @@ def on_a_declared_view(d):
         (GUARDRAILS, lambda d: d["feed_cutovers"][0].update(date="soon"),
          "guardrail:uk_market_launch can match nothing"),
         (MODULES, lambda d: d["modules"].pop("browse"),
-         "funnel_spec:browse-funnel-spec is named by no spine"),
+         "funnel_spec:browse-funnel-spec.yaml is named by no spine"),
     ],
 )
 def test_an_orphan_is_reported_and_fails(repo, capsys, rel, change, words):
@@ -336,6 +407,39 @@ def test_an_orphan_is_reported_and_fails(repo, capsys, rel, change, words):
     assert ci.main(["--root", str(repo)]) == 1
     assert any(line.startswith("ORPHAN: ") and words in line
                for line in capsys.readouterr().out.splitlines())
+
+
+#: What `docs/connected-index.md` says is not read: each may name anything at all.
+NOT_READ = {
+    "`legacy_exclude_column`": (CHECKOUT_SPEC, lambda d: d.update(legacy_exclude_column="nope")),
+    "`settle_column`": (CHECKOUT_SPEC, lambda d: d["stages"][4].update(settle_column="nope")),
+    "`string_cast`": (CHECKOUT_SPEC, lambda d: d.update(string_cast=["nope"])),
+    "`pulse.by`": (CHECKOUT_SPEC, lambda d: d["pulse"].update(by="nope")),
+    "`nowcast.stages`": (CHECKOUT_SPEC, lambda d: d["nowcast"].update(stages=["nope"])),
+    "`nowcast.default_stage`": (CHECKOUT_SPEC, lambda d: d["nowcast"].update(default_stage="nope")),
+    "`lag_days_overrides`": (CHECKOUT_SPEC, lambda d: d["stage_maturity"]["lag_days_overrides"][
+        "payment_decisioned"].update(by="nope")),
+    "`maturity_stage`": (CHECKOUT_SPEC, lambda d: d["stages"][0].update(maturity_stage="nope")),
+    "`maturity_stage` of a transition": (
+        CHECKOUT_SPEC, lambda d: d["transitions"][0].update(maturity_stage="nope")),
+    "`maturity_stage` of a metric": (METRIC, lambda d: d.update(maturity_stage="nope")),
+    "`kpis`": (CHECKOUT_SPEC, lambda d: d["kpis"][0].update(transition="nope")),
+    "`time_column`": (METRIC, lambda d: d.update(time_column="nope")),
+    "`skills`": (MODULES, lambda d: d["modules"]["checkout"]["spines"]["session"].update(
+        skills=["nope"])),
+    "`excluded`": (MODULES, lambda d: d["modules"]["checkout"]["spines"]["session"].update(
+        excluded={"nope": "no reason"})),
+    "`source`": (ENTITY, lambda d: d["business_rules"][0].update(source="nope")),
+}
+
+
+@pytest.mark.parametrize("field", sorted(NOT_READ))
+def test_a_field_documented_as_not_read_is_not_read(repo, field):
+    """Pinned so that reading one is a decision, and the page is corrected with it."""
+    rel, change = NOT_READ[field]
+    edit(repo, rel, change)
+    assert bi.to_bytes(bi.compile_index(repo)) == bi.to_bytes(INDEX)
+    assert re.match("`[^`]+`", field).group() in (ROOT / "docs/connected-index.md").read_text()
 
 
 def test_an_entity_only_a_backs_edge_names_is_still_an_orphan(repo):
@@ -379,6 +483,21 @@ def duplicate(d):
         (GUARDRAILS, lambda d: d["notes"][0].update(claim=["a"]), "claim` must be text"),
         (COVERAGE, lambda d: d["coverage"][0].update(status="soon"), "status` must be one of"),
         (COVERAGE, duplicate, "entries share this id"),
+        (METRIC, lambda d: d.pop("name"), "has frontmatter and no `name`"),
+        (ENTITY, lambda d: d.update(entity=None), "has frontmatter and no `entity`"),
+        (GUARDRAILS, lambda d: d["feed_cutovers"][0].update(date=dt.datetime(2025, 8, 4, 10)),
+         "`feed_cutovers[0].date` must be a date with no time"),
+        (GUARDRAILS, lambda d: d["notes"][0].update(
+            applies_to_column=d["notes"][0].pop("applies_to_columns")),
+         "`notes[0]` has no field applies_to_column"),
+        (GUARDRAILS, lambda d: d["feed_cutovers"][0].update(applies_to_views=["x"]),
+         "`feed_cutovers[0]` has no field applies_to_views"),
+        (MODULES, lambda d: d["modules"].update({7: {"label": "x"}}), "`modules` has the key 7"),
+        *((METRIC, lambda d, v=v: d.update(relationships=v), "`relationships` must be a list")
+          for v in (False, 0, {}, "")),
+        (ENTITY, lambda d: d.update(relationships={}), "`relationships` must be a list"),
+        (ENTITY, lambda d: d.update(keys=[]), "`keys` must be a mapping"),
+        (COVERAGE, lambda d: d["coverage"][0].update(metrics=""), "metrics` must be a list"),
         (CLAIM, lambda d: d.update(state="done"), "`state` must be one of"),
         (CLAIM, lambda d: d.update(about="a metric"), "`about` must be a mapping"),
     ],
@@ -401,6 +520,34 @@ def test_an_unreadable_definition_stops_the_build(repo, capsys, rel):
     assert "ERROR" in capsys.readouterr().err
 
 
+@pytest.mark.parametrize("text", ["---\nname: x\n", "\ufeff---\nname: x\n---\n\nBody.\n",
+                                  "\n---\nname: x\n---\n\nBody.\n"])
+def test_frontmatter_the_plugin_cannot_see_stops_the_build(repo, text):
+    """Never closed, or not at the very top: the plugin would skip the file without a word."""
+    (repo / QUERY_METRIC / "metrics/checkout/new-rate.md").write_text(text, encoding="utf-8")
+    assert bi.main(["--root", str(repo)]) == 2
+
+
+@pytest.mark.parametrize("name, text", [
+    ("README.md", "---\ntitle: About these metrics\n---\n\nProse.\n"),
+    ("LINEAGE.md", "---\nowner: analytics-owner\n---\n\nProse.\n"),
+    ("notes.md", "# Notes\n\nProse, and a rule below it.\n\n---\n"),
+])
+def test_documentation_beside_the_definitions_is_not_one(repo, name, text):
+    (repo / QUERY_METRIC / "metrics/browse").mkdir()
+    for folder in ("metrics/browse", "entities"):
+        (repo / QUERY_METRIC / folder / name).write_text(text)
+    assert bi.to_bytes(bi.compile_index(repo)) == bi.to_bytes(INDEX)
+
+
+def test_a_view_created_in_two_files_stops_the_build(repo, capsys):
+    views = repo / QUERY_METRIC / "views"
+    shutil.copy(views / "cart_checkout_funnel_weekly.sql", views / "another.sql")
+    assert bi.main(["--root", str(repo)]) == 2
+    err = capsys.readouterr().err
+    assert "another.sql" in err and "cart_checkout_funnel_weekly.sql" in err
+
+
 def test_a_missing_folder_of_definitions_stops_the_build(repo):
     """Not an index with no entities in it."""
     shutil.rmtree(repo / QUERY_METRIC / "entities")
@@ -416,6 +563,26 @@ def test_a_built_index_can_be_checked_from_its_file(repo, capsys):
     assert built.read_bytes() == bi.to_bytes(INDEX)
     assert ci.main([str(built)]) == 0
     assert f"OK: {len(INDEX['relations'])} relations" in capsys.readouterr().out
+
+
+def test_an_output_path_that_cannot_be_written_exits_2(tmp_path, capsys):
+    (tmp_path / "file").write_text("")
+    for out in (tmp_path, tmp_path / "file/index.json"):
+        assert bi.main(["--out", str(out)]) == 2
+        assert "cannot be written" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("key, row", [
+    ("concepts", 1), ("concepts", {}), ("relations", {}), ("relations", None),
+    ("concepts", {**INDEX["concepts"][0], "defined_in": []}),
+    ("concepts", {**INDEX["concepts"][0], "detail": None}),
+    ("relations", {**INDEX["relations"][0], "to": None}),
+])
+def test_an_index_with_a_malformed_row_exits_2(tmp_path, capsys, key, row):
+    path = tmp_path / "index.json"
+    path.write_text(json.dumps({**INDEX, key: [row]}))
+    assert ci.main([str(path)]) == 2
+    assert f"`{key}[0]`" in capsys.readouterr().err
 
 
 @pytest.mark.parametrize("content", [None, "{not json", "[]", '{"format": 0}', '{"format": 1}'])
