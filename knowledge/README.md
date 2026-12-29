@@ -72,10 +72,15 @@ shipped: {kind: guardrail, id: order_id_is_null_before_confirmation}
 - `about` names one `view`, `column` (`<view>.<column>`), `metric` or `entity` that
   exists in this repo.
 - `evidence` is a **query** (one aggregate `SELECT` over the curated views, in the form
-  `kattfot:explore` takes) or a **receipt** (a committed artifact, whose manifest must
-  carry the same `result_sha`).
+  `kattfot:explore` takes) or a **receipt** (an artifact git tracks in this repo, whose
+  manifest must carry the same `result_sha`).
+- A query counts row keys (`COUNT`, `COUNTIF`) and never returns one, not even through
+  `MAX`. It is a single `SELECT` with an aggregate or a `GROUP BY`: no `UNION`, window
+  function or list-building function such as `ARRAY_AGG`. `EXTRACT(YEAR FROM ...)` is
+  refused, because the SQL guard shared with `kattfot:explore` reads its `FROM` as a
+  table; group by `cohort_week` instead.
 - `withdrawn_because` is one sentence, required when withdrawn. `shipped` is present
-  only when shipped. No other field is accepted.
+  only when shipped. No other field is accepted, and no key may appear twice.
 - No rows, no row keys, no contact details, no commentary on people, in a field or in a
   comment.
 
@@ -91,7 +96,8 @@ python3 scripts/validate_claims.py                      # needs pyyaml
 python3 scripts/validate_claims.py --today 2026-08-17   # pin the expiry clock
 ```
 
-It runs inside `pytest` too. A claim past `review_by` prints as `EXPIRED` and does not
+It runs inside `pytest` too. It exits 1 when something is wrong and 2 when a file it
+needs cannot be read, so the check was not done. A claim past `review_by` prints as `EXPIRED` and does not
 fail the run: someone has to check it again, withdraw it or mark it expired.
 
 What this layer does **not** do is in

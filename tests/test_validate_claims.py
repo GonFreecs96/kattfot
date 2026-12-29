@@ -13,6 +13,7 @@ import datetime as dt
 import json
 import re
 import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -127,6 +128,16 @@ def test_a_malformed_field_is_named(repo, field, value, words):
     assert_problem(repo, CHECKED, words)
 
 
+@pytest.mark.parametrize(
+    "statement",
+    ["Carts in the U.S. market confirm faster.", "Slow methods, e.g. bank transfer, settle late.",
+     "Web vs. marketplace conversion differs."],
+)
+def test_an_abbreviation_does_not_end_a_sentence(repo, statement):
+    edit(repo, CHECKED, lambda d: d.update(statement=statement))
+    assert problems(repo) == []
+
+
 def test_an_unregistered_area_is_refused(repo):
     (repo / "knowledge/claims/returns").mkdir()
     target = repo / "knowledge/claims/returns" / Path(CHECKED).name
@@ -150,11 +161,22 @@ def test_a_file_the_loader_would_skip_is_a_problem(repo, name):
 
 
 @pytest.mark.parametrize(
-    "text, words", [("id: [unclosed\n", "cannot be read as YAML"), ("- a\n", "must be a mapping")]
+    "text, words",
+    [("id: [unclosed\n", "cannot be read as YAML"), ("- a\n", "must be a mapping"),
+     ("[id]: x\n", "cannot be read as YAML"), ("on: 2026-13-45\n", "cannot be read as YAML")],
 )
 def test_an_unreadable_claim_is_a_problem_not_a_crash(repo, text, words):
     (repo / AREA / "broken.yaml").write_text(text)
     assert_problem(repo, "broken.yaml", words)
+
+
+@pytest.mark.parametrize("nested", [False, True])
+def test_a_repeated_key_is_refused_not_overwritten(repo, nested):
+    path = repo / CHECKED
+    text = path.read_text()
+    path.write_text(text.replace("  kind: query\n", "  kind: receipt\n  kind: query\n") if nested
+                    else "state: shipped\n" + text)
+    assert_problem(repo, CHECKED, "repeats the key", "'kind'" if nested else "'state'")
 
 
 # --- lifecycle ----------------------------------------------------------------
@@ -301,8 +323,30 @@ SPINE = "analytics.cart_checkout_session_spine"
         (f"SELECT COUNT(*) AS n FROM {SPINE} WHERE delivered_flag GROUP BY customer_token",
          "returns rows (customer_token)"),
         (f"SELECT COUNT(*) AS n FROM {SPINE} UNION ALL SELECT order_id FROM {SPINE}",
-         "returns rows (order_id)"),
+         "one SELECT"),
         (None, "must be a SELECT statement"),
+        # a key's value comes back through a function, brackets or a list
+        (f"SELECT ARRAY_AGG(order_id) AS x FROM {SPINE}", "returns rows"),
+        (f"SELECT STRING_AGG(customer_token) AS x FROM {SPINE}", "returns rows"),
+        (f"SELECT MAX(order_id) AS x FROM {SPINE}", "returns rows (order_id)"),
+        (f"SELECT UPPER(order_id) AS x, COUNT(*) AS n FROM {SPINE}", "returns rows (order_id)"),
+        (f"SELECT (order_id), COUNT(*) AS n FROM {SPINE}", "returns rows (order_id)"),
+        (f"SELECT COUNT(*) AS n FROM {SPINE} GROUP BY (customer_token)", "returns rows"),
+        (f"SELECT COUNT(*) AS n, (SELECT order_id FROM {SPINE} LIMIT 1) AS x FROM {SPINE}",
+         "returns rows (order_id)"),
+        # no key, still one row per session
+        (f"SELECT market, cart_created_at FROM {SPINE}", "returns rows"),
+        (f"SELECT cart_created_at, COUNT(*) OVER () AS n FROM {SPINE}", "returns rows"),
+        (f"SELECT ARRAY_AGG(cart_created_at) AS x FROM {SPINE}", "returns rows"),
+        (f"SELECT ANY_VALUE(t) AS x FROM {SPINE} t", "returns rows"),
+        (f"(SELECT order_id FROM {SPINE})", "returns rows"),
+        # a key renamed on the way out of a subquery
+        (f"SELECT MAX(x) AS m FROM (SELECT order_id AS x FROM {SPINE})", "renames"),
+        (f"SELECT MAX(x) AS m FROM (SELECT order_id x FROM {SPINE})", "renames"),
+        (f"SELECT MAX(x) AS m FROM (SELECT UPPER(order_id) AS x FROM {SPINE})", "renames"),
+        (f"WITH t (x) AS (SELECT order_id FROM {SPINE}) SELECT MAX(x) AS m FROM t", "renames"),
+        (f"SELECT MAX(x) AS m FROM (SELECT market AS x FROM {SPINE} "
+         f"UNION ALL SELECT order_id FROM {SPINE})", "one SELECT"),
     ],
 )
 def test_a_query_that_is_not_an_aggregate_over_known_views_is_refused(repo, sql, words):
@@ -317,6 +361,12 @@ def test_a_query_that_is_not_an_aggregate_over_known_views_is_refused(repo, sql,
         f"SELECT market, COUNT(*) AS n FROM {SPINE} WHERE order_id IS NULL GROUP BY market",
         f"SELECT MAX(n) AS most FROM (SELECT customer_token, COUNT(*) AS n FROM {SPINE} "
         "GROUP BY customer_token)",
+        f"SELECT COUNT(DISTINCT order_id) AS order_id FROM {SPINE}",
+        f"SELECT ROUND(COUNT(order_id) / COUNT(*), 3) AS share FROM {SPINE}",
+        f"SELECT COUNTIF(UPPER(order_id) IS NULL) AS n FROM {SPINE}",
+        f"SELECT market FROM {SPINE} GROUP BY market HAVING COUNT(order_id) > 10",
+        f"WITH t AS (SELECT DISTINCT s.order_id, market FROM {SPINE} s) "
+        "SELECT market, COUNT(order_id) AS n FROM t GROUP BY market ORDER BY COUNT(order_id)",
     ],
 )
 def test_counting_row_keys_is_fine(repo, sql):
@@ -324,22 +374,37 @@ def test_counting_row_keys_is_fine(repo, sql):
     assert problems(repo) == []
 
 
+def test_the_stated_limits_of_the_query_check(repo):
+    """Pinned so a change to either is a decision. EXTRACT is refused because the shared
+    SQL guard reads its FROM as a table, and `kattfot:explore` would refuse it too."""
+    year = f"SELECT EXTRACT(YEAR FROM cart_created_at) AS y, COUNT(*) AS n FROM {SPINE} GROUP BY y"
+    edit(repo, RECORDED, lambda d: d["evidence"].update(sql=year))
+    assert_problem(repo, RECORDED, "reads cart_created_at, not a view")
+    fine = f"SELECT cart_created_at, COUNT(*) AS n FROM {SPINE} GROUP BY cart_created_at"
+    edit(repo, RECORDED, lambda d: d["evidence"].update(sql=fine))
+    assert problems(repo) == []
+
+
 @pytest.mark.parametrize(
     "change, words",
     [
-        ({"artifact": "examples/missing.md"}, "not a file in this repo"),
-        ({"artifact": "../outside.md"}, "not a file in this repo"),
-        ({"artifact": 7}, "not a file in this repo"),
-        ({"artifact": "outputs/run.md"}, "never committed"),
+        ({"artifact": "examples/missing.md"}, "not a file git tracks"),
+        ({"artifact": "../outside.md"}, "not a file git tracks"),
+        ({"artifact": 7}, "not a file git tracks"),
+        ({"artifact": "outputs/run.md"}, "not a file git tracks"),
+        ({"artifact": "untracked.md"}, "not a file git tracks"),
+        ({"artifact": "examples/../examples/query-metric-artifact.md"}, "not a file git tracks"),
         ({"artifact": SHIPPED}, "carries no manifest"),
         ({"result_sha": "0123456789abcdef"}, "does not match the manifest"),
         ({"result_sha": 1234567890123456}, "quoted 16-character"),
     ],
 )
 def test_a_receipt_must_be_committed_and_match(repo, change, words):
-    (repo.parent / "outside.md").write_text("x")
+    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    subprocess.run(["git", "-C", str(repo), "add", "."], check=True)
     (repo / "outputs").mkdir()
-    shutil.copy(repo / "examples/query-metric-artifact.md", repo / "outputs/run.md")
+    for name in ("../outside.md", "outputs/run.md", "untracked.md"):
+        shutil.copy(repo / "examples/query-metric-artifact.md", repo / name)
     edit(repo, RECEIPT, lambda d: d["evidence"].update(change))
     assert_problem(repo, RECEIPT, words)
 
@@ -414,6 +479,14 @@ def test_two_entries_cannot_record_one_claim(repo):
     assert_problem(repo, "coverage checkout_funnel_conversion", "does not name this entry")
 
 
+@pytest.mark.parametrize("section", ["notes", "feed_cutovers"])
+def test_a_repeated_entry_id_cannot_hide_a_bad_link(repo, section):
+    """The later entry carries the right claim; the first one's must still be seen."""
+    entry_id = "order_id_is_null_before_confirmation"
+    edit(repo, GUARDRAILS, lambda d: d[section].insert(0, {"id": entry_id, "claim": "made_up"}))
+    assert_problem(repo, f"guardrail {entry_id}", "2 entries share this id")
+
+
 def test_withdrawing_a_shipped_claim_means_changing_its_entry_too(repo):
     def withdraw(d):
         d["history"].append({"state": "withdrawn", "date": day("2026-09-01")})
@@ -449,15 +522,33 @@ def test_the_other_two_entry_kinds_link_both_ways(repo, kind):
 @pytest.mark.parametrize(
     "line",
     ['open("knowledge/claims/checkout/x.yaml")', 'root / "knowledge" / "claims"',
-     "import validate_claims"],
+     "import validate_claims", 'here.joinpath("../x/../knowledge").rglob("*.yaml")',
+     "open(f'{root}/knowledge')", "cd ../../knowledge && ls", 'cp -r "$ROOT"/knowledge .',
+     "dir ..\\..\\knowledge", "ls ../../Knowledge"],
 )
 def test_nothing_shipped_reads_the_layer(repo, line):
     (repo / "plugins/kattfot/skills/_shared/peek.py").write_text(line + "\n")
     assert_problem(repo, "peek.py", "never shipped")
 
 
-def test_the_word_knowledge_in_prose_is_not_a_read(repo):
-    (repo / "plugins/kattfot/NOTE.md").write_text("Dialect knowledge stays here.\n")
+@pytest.mark.parametrize("manifest", ["plugins/kattfot/.claude-plugin/plugin.json",
+                                      ".claude-plugin/marketplace.json"])
+def test_a_manifest_cannot_package_the_layer(repo, manifest):
+    path = repo / manifest
+    data = json.loads(path.read_text())
+    (data["plugins"][0] if "plugins" in data else data)["skills"] = ["./skills", "../../knowledge"]
+    path.write_text(json.dumps(data))
+    assert_problem(repo, Path(manifest).name, "never shipped")
+
+
+@pytest.mark.parametrize(
+    "line",
+    ["Dialect knowledge stays here.", "An analyst's knowledge, or the team's knowledge.",
+     "Knowledge that is not written down is lost.", "That is the knowledge's owner.",
+     "See https://example.com/knowledge-base for more."],
+)
+def test_the_word_knowledge_in_prose_is_not_a_read(repo, line):
+    (repo / "plugins/kattfot/NOTE.md").write_text(line + "\n")
     assert problems(repo) == []
 
 
@@ -484,12 +575,39 @@ def test_a_problem_exits_1(repo, capsys):
     assert "FAIL: 1 problem(s)" in capsys.readouterr().err
 
 
-@pytest.mark.parametrize("break_it", ["no claims", "bad register"])
-def test_a_check_that_could_not_be_done_exits_2(repo, capsys, break_it):
-    if break_it == "no claims":
-        shutil.rmtree(repo / "knowledge")
+MARKET = ".claude-plugin/marketplace.json"
+VIEW_DDL = "plugins/kattfot/skills/query-metric/views/cart_checkout_session_spine.sql"
+
+
+@pytest.mark.parametrize(
+    "rel, content",
+    [
+        ("knowledge", None),
+        (GUARDRAILS, None),
+        (GUARDRAILS, b"notes: [unclosed\n"),
+        (GUARDRAILS, b"notes: some text\n"),
+        (GUARDRAILS, b"notes:\n  - some text\n"),
+        (GUARDRAILS, b"notes:\n  - {entity: order}\n"),
+        (COVERAGE, b"coverage: {id: x}\n"),
+        ("plugins/kattfot/config/modules.yaml", b"modules: checkout\n"),
+        ("plugins/kattfot/glossary/cart.md", b"---\nterm: \xff\n---\n"),
+        (VIEW_DDL, b"\xff"),
+        ("plugins/kattfot/skills/query-metric/entities/order.md", b"---\nentity: [a]\n---\n"),
+        (MARKET, None),
+        (MARKET, b"{not json"),
+        (MARKET, b"[]"),
+        (MARKET, b'{"plugins": ["kattfot"]}'),
+        (MARKET, b'{"plugins": [{"name": "kattfot"}]}'),
+    ],
+)
+def test_a_check_that_could_not_be_done_exits_2(repo, capsys, rel, content):
+    """Never a traceback: Python exits 1 on one, which reads as "a claim is wrong"."""
+    path = repo / rel
+    if content is None:
+        shutil.rmtree(path) if path.is_dir() else path.unlink()
     else:
-        (repo / GUARDRAILS).write_text("notes: [unclosed\n")
+        path.parent.mkdir(exist_ok=True)
+        path.write_bytes(content)
     assert vc.main(["--root", str(repo)]) == 2
     assert "ERROR" in capsys.readouterr().err
 

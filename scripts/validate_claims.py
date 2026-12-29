@@ -17,6 +17,10 @@ Offline, and it never runs a query. Its limits:
 
   - The content checks are lexical. They know the shapes of contact details and row
     keys, the R6 column names and some words about people. A person's bare name passes.
+  - So is the query check. It knows the row keys by name and does not judge how fine a
+    grouping is: grouping by a timestamp comes close to listing rows, and passes.
+  - So is the plugin boundary. It finds `knowledge` written as a path; a path built from
+    pieces, or a bare `ls knowledge`, passes.
   - `history` is what the file says. A rewritten history is caught in review, not here.
   - Whether the evidence supports the statement is the reviewer's call.
 """
@@ -34,6 +38,8 @@ from pathlib import Path
 from typing import NamedTuple
 
 import yaml
+
+import scrub_check
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 _SKILLS = REPO_ROOT / "plugins" / "kattfot" / "skills"
@@ -93,8 +99,26 @@ CONTENT_RULES = (
         re.IGNORECASE)),
 )
 
-#: How a shipped file would reach into this layer. The bare word is ordinary prose.
-_REACHES_IN = re.compile(r"\bknowledge[/\\]|[\"']knowledge[\"']|\bvalidate_claims\b")
+#: How a shipped file would reach into this layer: the folder as part of a path, or alone
+#: in quotes. The bare word is ordinary prose, and `knowledge-base` is another name.
+_REACHES_IN = re.compile(
+    r"[/\\]knowledge(?![\w-]|\.\w)|(?<![\w-])knowledge[/\\]|([\"'`])knowledge\1"
+    r"|\bvalidate_claims\b", re.IGNORECASE)
+
+#: The parts of a query `_check_sql` tells apart.
+_COUNT = re.compile(r"\b(?:count|countif|approx_count_distinct)\s*\(", re.IGNORECASE)
+_AGGREGATE = re.compile(r"\b(?:count|countif|sum|avg|min|max|approx_\w+)\s*\(", re.IGNORECASE)
+_LISTS_ROWS = re.compile(
+    r"\b(?:array\w*|string_agg|group_concat|any_value|struct|to_json\w*|json\w*|over)\b",
+    re.IGNORECASE)
+_SELECT = re.compile(r"\bselect\b(?:\s+(?:distinct|all)\b)?", re.IGNORECASE)
+_SUBQUERY = re.compile(r"\(\s*(?=select\b)", re.IGNORECASE)
+_FROM = re.compile(r"\bfrom\b", re.IGNORECASE)
+_GROUP_BY = re.compile(r"\bgroup\s+by\b", re.IGNORECASE)
+_AFTER_GROUP_BY = re.compile(r"\b(?:having|qualify|window|order|limit)\b", re.IGNORECASE)
+_SET_OPERATOR = re.compile(r"\b(?:union|intersect|except)\b", re.IGNORECASE)
+#: A CTE column list and a pivot both give a column a new name outside any SELECT list.
+_RENAMES = re.compile(r"\b(?:un)?pivot\b|\w\s*\([\w\s,`]*\)\s*as\s*\(", re.IGNORECASE)
 
 
 class ClaimsError(Exception):
@@ -114,6 +138,25 @@ class Claim(NamedTuple):
 # --- reading: the claims, and what they may point at --------------------------
 
 
+class _StrictLoader(yaml.SafeLoader):
+    """PyYAML keeps the last of two equal keys and says nothing; this refuses them."""
+
+    def construct_mapping(self, node, deep=False):
+        seen = set()
+        for key, _ in node.value:
+            if not isinstance(key, yaml.ScalarNode):
+                continue
+            if key.value in seen:
+                raise yaml.constructor.ConstructorError(
+                    None, None, f"repeats the key {key.value!r}", key.start_mark)
+            seen.add(key.value)
+        return super().construct_mapping(node, deep)
+
+
+def _load_yaml(text: str):
+    return yaml.load(text, Loader=_StrictLoader)  # a SafeLoader, so no object tags
+
+
 def load_claims(root: Path = REPO_ROOT) -> tuple[list[Claim], list[str]]:
     """Every claim that parses to a mapping, and a problem for every file that does not."""
     claims, problems = [], []
@@ -125,9 +168,10 @@ def load_claims(root: Path = REPO_ROOT) -> tuple[list[Claim], list[str]]:
             continue
         try:
             text = path.read_text(encoding="utf-8")
-            data = yaml.safe_load(text)
+            data = _load_yaml(text)
         except (OSError, ValueError, yaml.YAMLError) as exc:
-            problems.append(f"{rel}: cannot be read as YAML ({type(exc).__name__})")
+            why = getattr(exc, "problem", None) or type(exc).__name__
+            problems.append(f"{rel}: cannot be read as YAML ({why})")
             continue
         if not isinstance(data, dict):
             problems.append(f"{rel}: must be a mapping")
@@ -140,7 +184,7 @@ def _register(path: Path) -> dict:
     """A config register, read strictly: the plugin's own loaders turn a broken file
     into an empty one, which here would read as "that entry does not exist"."""
     try:
-        data = yaml.safe_load(path.read_text(encoding="utf-8"))
+        data = _load_yaml(path.read_text(encoding="utf-8"))
     except (OSError, ValueError, yaml.YAMLError):
         data = None
     if not isinstance(data, dict):
@@ -148,11 +192,24 @@ def _register(path: Path) -> dict:
     return data
 
 
+def _entries(path: Path, *sections: str) -> list[dict]:
+    """The entries of a register's sections, each a mapping with an `id`."""
+    register, rows = _register(path), []
+    for section in sections:
+        found = register.get(section) or []
+        if not isinstance(found, list) or not all(
+            isinstance(row, dict) and isinstance(row.get("id"), str) for row in found
+        ):
+            raise ClaimsError(f"`{section}` in {path.name} is not a list of entries with an `id`")
+        rows += found
+    return rows
+
+
 def _frontmatter(path: Path) -> dict:
-    match = kattfot_query.FRONTMATTER_RE.match(path.read_text(encoding="utf-8"))
     try:
-        data = yaml.safe_load(match.group(1)) if match else None
-    except yaml.YAMLError:
+        match = kattfot_query.FRONTMATTER_RE.match(path.read_text(encoding="utf-8"))
+        data = _load_yaml(match.group(1)) if match else None
+    except (OSError, ValueError, yaml.YAMLError):
         raise ClaimsError(f"{path.name} has unreadable frontmatter") from None
     return data if isinstance(data, dict) else {}
 
@@ -178,21 +235,20 @@ def known_things(root: Path = REPO_ROOT) -> dict[str, set]:
     }
 
 
-def shipped_entries(root: Path = REPO_ROOT) -> dict[tuple[str, str], object]:
-    """(kind, id) of every entry the plugin serves -> the claim id it records, or None."""
+def shipped_entries(root: Path = REPO_ROOT) -> tuple[dict[tuple[str, str], object], list[str]]:
+    """(kind, id) of every entry the plugin serves -> the claim id it records, or None;
+    and a problem for each id used twice, whose first entry the mapping cannot show."""
     plugin = root / "plugins/kattfot"
-    guardrails = _register(plugin / "config/guardrails.yaml")
-    coverage = _register(plugin / "config/coverage.yaml")
-    entries = {}
-    for kind, rows in (
-        ("guardrail", (guardrails.get("feed_cutovers") or []) + (guardrails.get("notes") or [])),
-        ("coverage", coverage.get("coverage") or []),
-    ):
-        for row in rows:
-            entries[kind, row.get("id")] = row.get("claim")
-    for path in (plugin / "glossary").glob("*.md"):  # what `load-context glossary` reads
-        entries["glossary", path.stem] = _frontmatter(path).get("claim")
-    return entries
+    guardrails = _entries(plugin / "config/guardrails.yaml", "feed_cutovers", "notes")
+    coverage = _entries(plugin / "config/coverage.yaml", "coverage")
+    rows = [(("guardrail", row["id"]), row.get("claim")) for row in guardrails]
+    rows += [(("coverage", row["id"]), row.get("claim")) for row in coverage]
+    # What `load-context glossary` reads.
+    rows += [(("glossary", path.stem), _frontmatter(path).get("claim"))
+             for path in sorted((plugin / "glossary").glob("*.md"))]
+    repeated = Counter(key for key, _ in rows)
+    return dict(rows), [f"{kind} {entry_id}: {count} entries share this id"
+                        for (kind, entry_id), count in repeated.items() if count > 1]
 
 
 # --- checking -----------------------------------------------------------------
@@ -206,7 +262,9 @@ def _sentence_problem(value) -> str | None:
     if not isinstance(value, str) or not value.strip():
         return "must be a sentence"
     text = value.strip()
-    if "\n" in text or not text.endswith(".") or re.search(r"[.!?]\s", text):
+    # "e.g.", "U.S." and "vs." end a word, not a sentence.
+    prose = re.sub(r"\b(?:(?:[A-Za-z]\.){2,}|vs\.)(?=\s)", "", text)
+    if "\n" in text or not text.endswith(".") or re.search(r"[.!?]\s", prose):
         return "must be exactly one sentence, ending in a full stop"
     if len(text) > MAX_SENTENCE:
         return f"is {len(text)} characters; the limit is {MAX_SENTENCE}"
@@ -247,6 +305,72 @@ def _check_history(data: dict) -> list[str]:
     return problems
 
 
+def _until(text: str, start: int, stop: re.Pattern | None = None) -> str:
+    """`text` from `start` to the first `stop` in the same bracket, or that bracket's end."""
+    depth = 0
+    for i in range(start, len(text)):
+        if text[i] == "(":
+            depth += 1
+        elif text[i] == ")":
+            depth -= 1
+            if depth < 0:
+                return text[start:i]
+        elif depth == 0 and stop and stop.match(text, i):
+            return text[start:i]
+    return text[start:]
+
+
+def _without(text: str, opening: re.Pattern) -> str:
+    """`text` with each bracket that `opening` opens, and what it holds, taken out."""
+    match = opening.search(text)
+    while match:
+        text = text[:match.start()] + " " + text[match.end() + len(_until(text, match.end())) + 1:]
+        match = opening.search(text)
+    return text
+
+
+def _keys_in(text: str) -> set:
+    """Row keys named in `text`, other than inside a count or as an output name."""
+    text = re.sub(r"\bas\s+\w+", " ", _without(text, _COUNT), flags=re.IGNORECASE)
+    return set(re.findall(r"\w+", text.lower())) & ROW_KEYS
+
+
+def _returned_rows(sql: str) -> str | None:
+    """Why the query's output is, or may be, rows rather than aggregates. Strict where it
+    cannot tell: a key may only be counted, or carried out of a subquery under its own
+    name, so that the outer SELECT still shows it."""
+    text = sqlguard.strip_noise(sql)
+    if _SET_OPERATOR.search(text):
+        return "must be one SELECT, without UNION, INTERSECT or EXCEPT"
+    if _RENAMES.search(text):
+        return "renames columns outside a SELECT list (a CTE column list or a pivot)"
+    outer = None
+    for match in _SELECT.finditer(text):
+        columns = _until(text, match.end(), _FROM)
+        if text.count("(", 0, match.start()) == text.count(")", 0, match.start()):
+            outer = match.end(), columns
+            continue
+        start = 0
+        while start <= len(columns):
+            item = _until(columns, start, re.compile(","))
+            start += len(item) + 1
+            if _keys_in(item) and not re.fullmatch(r"(?:\w+\.)?\w+", item.strip().replace("`", "")):
+                return f"renames or changes {', '.join(sorted(_keys_in(item)))} in a subquery"
+    if outer is None:
+        return "returns rows (no outer SELECT); aggregate instead"
+    start, columns = outer
+    before = _until(text, start, _GROUP_BY)
+    grouping = _until(text, start + len(before), _AFTER_GROUP_BY)
+    keys = sorted(_keys_in(columns) | _keys_in(grouping))
+    if keys:
+        return f"returns rows ({', '.join(keys)}); aggregate instead"
+    if sqlguard.uses_select_star(sql) or _LISTS_ROWS.search(columns) or not (
+        grouping or _AGGREGATE.search(_without(columns, _SUBQUERY))
+    ):
+        return "returns rows, or a list made from them; aggregate instead"
+    return None
+
+
 def _check_sql(sql, views: set) -> list[str]:
     if not isinstance(sql, str):
         return ["`evidence.sql` must be a SELECT statement"]
@@ -258,28 +382,17 @@ def _check_sql(sql, views: set) -> list[str]:
     unknown = sorted(sqlguard.referenced_tables(sql) - views)
     if unknown:
         problems.append(f"`evidence.sql` reads {', '.join(unknown)}, not a view in this repo")
-    # A key inside COUNT(...) or a subquery is not returned, so drop every bracket, then
-    # each FROM clause: what is left is the outer select list and GROUP BY.
-    outer, found = sqlguard.strip_noise(sql), 1
-    while found:
-        outer, found = re.subn(r"\([^()]*\)", " ", outer)
-    outer = re.sub(r"\bfrom\b.*?(?=\b(?:group\s+by|union|intersect|except)\b|$)", " ", outer,
-                   flags=re.IGNORECASE | re.DOTALL)
-    keys = sorted(set(re.findall(r"\w+", outer.lower())) & ROW_KEYS)
-    if keys or sqlguard.uses_select_star(sql):
-        problems.append(
-            f"`evidence.sql` returns rows ({', '.join(keys) or 'SELECT *'}); aggregate instead")
-    return problems
+    issue = _returned_rows(sql)
+    return problems + ([f"`evidence.sql` {issue}"] if issue else [])
 
 
 def _check_receipt(root: Path, evidence: dict) -> list[str]:
     name = evidence["artifact"]
-    path = (root / str(name)).resolve()
-    if not isinstance(name, str) or root.resolve() not in path.parents or not path.is_file():
-        return [f"`evidence.artifact` {name!r} is not a file in this repo"]
-    if (root / "outputs").resolve() in path.parents:
-        return ["`evidence.artifact` is under outputs/, which is never committed"]
-    manifest = _frontmatter(path).get("manifest") if path.suffix == ".md" else None
+    # Outside a git checkout this falls back to the files on disk, outputs/ left out.
+    tracked = {p.relative_to(root).as_posix() for p in scrub_check.tracked_files(root)}
+    if not isinstance(name, str) or name not in tracked or not (root / name).is_file():
+        return [f"`evidence.artifact` {name!r} is not a file git tracks in this repo"]
+    manifest = _frontmatter(root / name).get("manifest") if name.endswith(".md") else None
     if not isinstance(manifest, dict) or not manifest.get("result_sha"):
         return [f"`evidence.artifact` {name} carries no manifest with a result_sha"]
     if "result_sha" in evidence and evidence["result_sha"] != str(manifest["result_sha"]):
@@ -414,11 +527,12 @@ def check_entries(claims: list[Claim], entries: dict) -> list[str]:
 
 
 def check_plugin_boundary(root: Path = REPO_ROOT) -> list[str]:
-    """Nothing under `plugins/` reads or packages `knowledge/`."""
+    """Nothing under `plugins/`, nor the marketplace file, names or links to `knowledge/`."""
     problems = []
     plugins, knowledge = (root / "plugins").resolve(), (root / "knowledge").resolve()
-    for path in sorted(plugins.rglob("*")):
-        rel = path.relative_to(plugins.parent).as_posix()
+    market_path = root / ".claude-plugin/marketplace.json"
+    for path in [market_path, *sorted((root / "plugins").rglob("*"))]:
+        rel = path.relative_to(root).as_posix()
         if "__pycache__" in path.parts:
             continue
         if path.is_symlink():
@@ -427,10 +541,14 @@ def check_plugin_boundary(root: Path = REPO_ROOT) -> list[str]:
                 problems.append(f"{rel}: links to knowledge/, which is never shipped")
         elif path.is_file() and _REACHES_IN.search(path.read_text(encoding="utf-8", errors="replace")):
             problems.append(f"{rel}: refers to knowledge/, which is never shipped")
-    market = json.loads((root / ".claude-plugin/marketplace.json").read_text(encoding="utf-8"))
-    for plugin in market["plugins"]:
-        if plugins not in (root / str(plugin["source"])).resolve().parents:
-            problems.append(f"marketplace.json: plugin {plugin['name']} is packaged from outside plugins/")
+    try:
+        market = json.loads(market_path.read_text(encoding="utf-8"))
+        sources = [(plugin["name"], str(plugin["source"])) for plugin in market["plugins"]]
+    except (OSError, ValueError, KeyError, TypeError):
+        raise ClaimsError("marketplace.json cannot be read as a list of plugins") from None
+    for name, source in sources:
+        if plugins not in (root / source).resolve().parents:
+            problems.append(f"marketplace.json: plugin {name} is packaged from outside plugins/")
     return problems
 
 
@@ -449,10 +567,17 @@ def validate(root: Path = REPO_ROOT) -> tuple[list[Claim], list[str]]:
     claims, problems = load_claims(root)
     if not claims and not problems:
         raise ClaimsError(f"no claims found under {CLAIMS_DIR}/, so nothing was checked")
-    areas = set(_register(root / "plugins/kattfot/config/modules.yaml").get("modules") or {})
-    things, entries = known_things(root), shipped_entries(root)
+    areas = _register(root / "plugins/kattfot/config/modules.yaml").get("modules")
+    if not isinstance(areas, dict):
+        raise ClaimsError("`modules` in modules.yaml is not a mapping")
+    try:
+        things = known_things(root)
+    except (OSError, ValueError, TypeError, csv.Error) as exc:
+        raise ClaimsError(f"the views, metrics and entities cannot be read ({exc})") from None
+    entries, repeated = shipped_entries(root)
+    problems += repeated
     for claim in claims:
-        problems += [f"{claim.path}: {p}" for p in check_claim(claim, root, areas, things, entries)]
+        problems += [f"{claim.path}: {p}" for p in check_claim(claim, root, set(areas), things, entries)]
     for claim_id, count in Counter(c.id for c in claims).items():
         if count > 1:
             problems.append(f"{claim_id}: {count} claims share this id")
