@@ -346,8 +346,8 @@ limits) in [`governance-model.md`](governance-model.md).
 - **Zero rows ≠ a result.** If a query returns nothing, the skill reports
   the empty/typo'd-filter condition — it will not narrate a fake answer.
 - **The `browse` module has no data behind it.** Every spine-backed skill on
-  `browse/session` is excluded in the registry, with a stated reason. Don't
-  expect `--module browse --spine session` to return real numbers.
+  `browse/session` is excluded in the registry, with a stated reason, and
+  `--module browse` is refused (`SPINE-NOT-LIVE`, exit 5) before anything runs.
 - **On the sqlite engine, no identity is asserted.** That is a documented,
   tested exception (see [`governance-model.md`](governance-model.md#1-per-user-identity)), not an oversight — but it is
   worth knowing before assuming "kattfot always runs as a real person" holds

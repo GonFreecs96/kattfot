@@ -128,7 +128,27 @@ def spec_path(module: str | None = None, spine: str | None = None) -> Path:
     return _plugin_root() / "config" / cfg["spec"]
 
 
+def require_live(module: str | None = None, spine: str | None = None) -> None:
+    """Refuse a spine with no view behind it, before any SQL is built.
+
+    Only `status:` is checked: `skills:` / `excluded:` stay documentation. A spec
+    named by `KATTFOT_FUNNEL_SPEC` bypasses the registry, so it bypasses this too."""
+    if os.environ.get("KATTFOT_FUNNEL_SPEC"):
+        return
+    module = module or DEFAULT_MODULE
+    cfg = resolve_spine(module, spine)
+    if cfg.get("status") != "live":
+        refuse(
+            f"The {cfg.get('primary_entity')} spine of module '{module}' is not live "
+            f"(status: {cfg.get('status')}). Its contract is authored, but no view is "
+            f"provisioned behind it, so nothing was queried. See its `excluded:` "
+            f"reasons in {_registry_path().name}.",
+            rule="SPINE-NOT-LIVE",
+        )
+
+
 def load_spec(module: str | None = None, spine: str | None = None) -> dict:
+    require_live(module, spine)
     try:
         import yaml
     except ImportError:

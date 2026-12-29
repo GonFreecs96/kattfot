@@ -122,21 +122,21 @@ All six are checked by `tests/test_module_registry.py`, not left to prose:
    `declared` spine must therefore list **no** skills — promising a skill on
    a spine with no data is the exact false promise rule 3 exists to prevent.
 
-**Important:** `skills:` / `excluded:` are documentation plus a lint target,
-**not** a runtime permission gate. `resolve_spine()` returns the spine's
-dict as-is, and `spec_path()` reads only `cfg["spec"]`. A caller who passes
-`--module browse --spine session` to a spine-backed skill this file marks
-excluded will run it, then fail downstream — on a missing spec key, or (as
-with `browse`) on a view that does not exist. That is intended: a clear
-error on a real gap beats a silent wrong answer.
+**Important:** `status:` is checked at run time; `skills:` / `excluded:` are
+not. A spine-backed skill refuses a spine that is not `live` (`SPINE-NOT-LIVE`,
+exit 5) before it builds any SQL, so `--module browse` gets a refusal and not a
+missing-table error. `skills:` / `excluded:` are documentation plus a lint
+target, **not** a permission gate: on a live spine an excluded skill still
+runs, and fails on whatever the spec does not declare.
 
 ## How a spine-backed skill resolves its spec
 
 Every spine-backed skill goes through `_shared/spine.py`'s
 `load_registry()` / `resolve_spine()` / `spec_path()`. Resolution order:
 
-1. **`KATTFOT_FUNNEL_SPEC`** env var, if set — wins outright. Exists for tests
-   and one-off overrides, not for normal use.
+1. **`KATTFOT_FUNNEL_SPEC`** env var, if set — wins outright, and skips the
+   `status:` check with the rest of the registry. Exists for tests and one-off
+   overrides, not for normal use.
 2. Otherwise, `--module` / `--spine` (defaulting to the module's
    `default: true` spine) resolved through `config/modules.yaml`.
 

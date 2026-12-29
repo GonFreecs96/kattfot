@@ -408,6 +408,7 @@ that contradicts itself are an `error`, with no rule. Besides `R1` to `R6` and t
 | Rule | Fires when |
 |---|---|
 | `SPINE-UNREGISTERED` | The module, spine or transition asked for is not registered |
+| `SPINE-NOT-LIVE` | The spine is registered but nothing is provisioned behind it, as with `browse` |
 | `SPINE-UNSUPPORTED` | The spine's spec does not declare the stages, transitions or now-cast block the skill needs |
 | `NOWCAST-STAGE` | The stage is not one the spec authorizes for now-casting |
 | `IDENTITY` | The credentials are not a person's |

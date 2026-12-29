@@ -55,6 +55,10 @@ Branch `tier-0-research-pass`, then `scrub-gate-shapes`.
   refused or failed run of any audited skill (`_shared/run_audit.py`). Before, only a
   completed `query-metric` or `explore` read did. A refused or failed run records the
   rule and nothing about the request.
+- A spine-backed skill refuses a spine that is not `live` (`SPINE-NOT-LIVE`, exit 5)
+  before building any SQL. `--module browse` used to run and fail on the missing view
+  (exit 1), and was logged as an `error`. `skills:` / `excluded:` in `modules.yaml`
+  still gate nothing.
 - Spine refusals that had no rule id now have one in the audit log:
   `SPINE-UNREGISTERED`, `SPINE-UNSUPPORTED`, `NOWCAST-STAGE`. Messages and exit codes
   are unchanged.
