@@ -1,0 +1,18 @@
+id: marketplace_leads_checkout_start
+area: checkout
+statement: >-
+  The marketplace channel has the highest cart-to-checkout-start conversion of the four
+  channels in every cohort week from 2026-04-27 to 2026-08-10.
+about: {kind: metric, id: cart_to_checkout_start_conversion}
+recorded_by: analytics-owner
+state: checked
+history:
+  - {state: recorded, date: 2026-08-17}
+  - {state: checked, date: 2026-08-17}
+evidence:
+  kind: receipt
+  artifact: examples/query-metric-artifact.md
+  checked_on: 2026-08-17
+  result: Marketplace has the highest rate in all 16 cohort weeks of the committed artifact.
+  result_sha: "9960f2458b68254c"
+review_by: 2027-02-13

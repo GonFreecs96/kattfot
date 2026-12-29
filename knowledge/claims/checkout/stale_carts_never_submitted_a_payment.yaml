@@ -1,0 +1,24 @@
+# Kept because it was wrong: the next reader to assume it finds the answer here.
+id: stale_carts_never_submitted_a_payment
+area: checkout
+statement: A cart that goes stale never submitted a payment.
+about: {kind: column, id: analytics.cart_checkout_session_spine.cart_stale_flag}
+recorded_by: analytics-owner
+state: withdrawn
+history:
+  - {state: recorded, date: 2026-08-17}
+  - {state: checked, date: 2026-08-17}
+  - {state: withdrawn, date: 2026-08-17}
+evidence:
+  kind: query
+  sql: >-
+    SELECT COUNTIF(cart_stale_flag) AS stale_carts,
+    COUNTIF(cart_stale_flag AND payment_submitted_flag) AS stale_after_submit
+    FROM analytics.cart_checkout_session_spine
+  checked_on: 2026-08-17
+  result: 228 of the 8,141 stale carts in the committed spine had submitted a payment.
+  result_sha: "77ff636d7022344d"
+review_by: 2027-02-13
+withdrawn_because: >-
+  Stale means no decision after 30 days, so a payment stopped by the fraud check or left
+  undecided in review goes stale too.

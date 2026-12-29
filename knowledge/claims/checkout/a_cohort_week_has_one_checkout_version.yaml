@@ -1,0 +1,17 @@
+id: a_cohort_week_has_one_checkout_version
+area: checkout
+statement: >-
+  No cohort week in the weekly aggregate mixes checkout versions, so a week is either all
+  legacy or all current.
+about: {kind: view, id: analytics.cart_checkout_funnel_weekly}
+recorded_by: data-eng
+state: recorded
+history:
+  - {state: recorded, date: 2026-08-17}
+evidence:
+  kind: query
+  sql: >-
+    SELECT COUNT(*) AS mixed_weeks FROM (
+    SELECT cohort_week FROM analytics.cart_checkout_funnel_weekly
+    GROUP BY cohort_week HAVING COUNT(DISTINCT checkout_version) > 1)
+review_by: 2027-02-13

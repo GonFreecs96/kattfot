@@ -1,0 +1,22 @@
+id: approved_plus_declined_is_decisioned
+area: checkout
+statement: >-
+  Every decisioned payment is either approved or declined, so the approval and decline
+  rates sum to one over the same denominator.
+about: {kind: metric, id: payment_approval_rate}
+recorded_by: payments-pm
+state: checked
+history:
+  - {state: recorded, date: 2026-08-17}
+  - {state: checked, date: 2026-08-17}
+evidence:
+  kind: query
+  sql: >-
+    SELECT SUM(payments_decisioned) AS decisioned,
+    SUM(payments_approved) + SUM(payments_declined) AS approved_plus_declined,
+    COUNTIF(payments_approved + payments_declined != payments_decisioned) AS rows_that_differ
+    FROM analytics.cart_checkout_funnel_weekly
+  checked_on: 2026-08-17
+  result: Both sides total 40,830 in the committed weekly aggregate and no row differs.
+  result_sha: "7dc8cea2b8281d53"
+review_by: 2027-02-13

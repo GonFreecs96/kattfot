@@ -31,6 +31,8 @@ treated as stronger than it is.
 | 9 | Instrumentation coverage register | `config/coverage.yaml`, `_shared/coverage.py` |
 | 10 | The scrub gate | `scripts/scrub_check.py` |
 | 11 | Audit trail and job labels | `_shared/run_audit.py`, `_shared/job_labels.py`, `kattfot:usage` |
+| 12 | The exploratory lane | `_shared/sqlguard.py`, `_shared/exploration.py`, `kattfot:explore` |
+| 13 | The claims layer | `knowledge/claims/`, `scripts/validate_claims.py` |
 
 Layer 2 is the one that makes every layer above it more than advisory: skip
 it, and an agent under pressure ("just this once") can reach the warehouse
@@ -538,6 +540,41 @@ along.
 - **The `select_star` attestation is only as good as its review.** For the
   shipped views a test scans the DDL; a fork that sets it on an unscanned
   surface has attested, not verified.
+
+## 13. The claims layer
+
+**Mechanism.** Layers 8 and 9 serve what someone already knows. The claims layer is
+where such a fact waits before it is served. `knowledge/claims/<area>/<id>.yaml` holds
+one fact each: a one-sentence statement, the view, column, metric or entity it is about,
+the query or receipt behind it, the role that recorded it, a state and a review-by date.
+The states are `recorded`, `checked`, `shipped`, `expired` and `withdrawn`.
+
+The folder is never shipped, and there is one way out of it: a pull request that adds or
+corrects a guardrail, coverage entry or glossary term and marks the claim `shipped` with
+that entry's id. The entry records the claim's id in return.
+`scripts/validate_claims.py`, which runs inside `pytest`, checks the schema, the state
+changes, that the subject exists, and that each link resolves from both ends. It refuses
+a claim that holds row keys, contact details, an R6 column name or commentary on a
+person. It also fails if anything under `plugins/` reads, links to or packages
+`knowledge/`. [`knowledge/README.md`](../knowledge/README.md) has the schema.
+
+**What this guarantees.** An unchecked fact cannot be marked as shipped: `shipped` is
+reachable only from `checked`, and `checked` needs a stated result and its fingerprint.
+A guardrail that names a claim can be traced to the evidence behind it, and a claim
+withdrawn later fails the check until its entry is changed too.
+
+**What this does not guarantee.**
+
+- **Nothing is re-checked automatically.** The validator never runs a query. It confirms
+  that a result was recorded, not that it still holds, or that it held then.
+- **Expiry only flags.** A claim past `review_by` is printed and the run still passes. A
+  shipped entry keeps being served after its claim expires.
+- **An entry does not need a claim.** Most entries in this template have none. The layer
+  gives a fact a route in; it does not close the others.
+- **The content checks are lexical.** They know shapes and a short word list. A person's
+  bare name passes, as does a row pasted without its key.
+- **History is what the file says.** A rewritten `history` shows in the diff and nowhere
+  else.
 
 ## The one thing to remember
 

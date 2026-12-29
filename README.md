@@ -387,6 +387,8 @@ scripts/                     repo tooling, NOT part of the shipped plugin
   demo.py                    the compose chain, end to end, offline
   demo_skills.py             all nineteen functional skills, offline, as a gate
   scrub_check.py             the deny-token gate
+  validate_claims.py         the check on knowledge/claims/
+knowledge/                   claims: facts not yet served, never shipped — see knowledge/README.md
 data/kattfot/sample/           the two committed fixture CSVs, usage/ logs + FIXTURES.md (seed, instant, trim)
 tests/                       governance tests + catalog linter, run by pytest
 outputs/                     generated artifacts (git-ignored, reproducible)
@@ -524,6 +526,10 @@ Worth stating plainly rather than discovering:
   Reach the warehouse any other way and it has no effect; the durable,
   tool-independent backstop is column-level security in the warehouse
   itself, which this template does not configure for you.
+- **The claims layer records checks; it does not make them.** Nothing re-runs a claim's
+  evidence, and a claim past its `review_by` date is only flagged: the check still
+  passes, and an entry it shipped into is still served. See
+  [`knowledge/README.md`](knowledge/README.md).
 - **On the sqlite engine, no identity is asserted.** See "Choosing an
   engine" above — every other control still runs, but there is genuinely no
   query to attribute to a person on that path.

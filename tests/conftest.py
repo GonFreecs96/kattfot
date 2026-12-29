@@ -15,6 +15,7 @@ exactly as the skill runtime does:
   - `chart_spec`         (visualize-metric's spec builder)
   - `doctor`             (the setup skill's environment doctor)
   - `scrub_check`        (the repo's deny-token gate)
+  - `validate_claims`    (the check on `knowledge/claims/`)
   - the thirteen skill helpers whose `main()` is the governance entry point:
     `funnel_dropoff`, `stage_timing`, `segment_compare`, `funnel_pulse`,
     `funnel_nowcast`, `catalog`, `load_context`, `coverage_lookup`, `reconcile`,

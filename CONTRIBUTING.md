@@ -57,6 +57,8 @@ scripts/                               # repo tooling — NOT part of the shippe
   demo.py                              #   the compose chain, end to end, offline
   demo_skills.py                       #   all nineteen functional skills, offline, as a gate
   scrub_check.py                       #   the deny-token gate
+  validate_claims.py                   #   the check on knowledge/claims/
+knowledge/                             # claims: facts not yet served — NEVER shipped
 data/kattfot/sample/                     # the two committed fixture CSVs, usage/ logs + FIXTURES.md
 tests/                                 # governance tests + catalog linter (run by pytest)
 docs/                                  # this documentation suite
@@ -119,6 +121,9 @@ python3 scripts/scrub_check.py --commits origin/main..HEAD
 - **Maturity honesty** — `illustrative: true` and `calibrated_at: null` stay
   set on every hand-authored `stage_maturity` block, so this repo cannot
   quietly start implying its lags were measured (`tests/test_maturity.py`).
+- **Claims** — every file under `knowledge/claims/` fits the schema, moved through legal
+  states, is about something that exists, and links both ways with the entry it became;
+  nothing under `plugins/` reads the folder (`tests/test_validate_claims.py`).
 - **The scrub gate itself** — `tests/test_scrub_check.py::test_this_repo_is_clean`
   runs `scripts/scrub_check.py` as a test, so a leak fails `pytest`, not just
   a separate CI step you might skip.
@@ -242,6 +247,35 @@ no pass rate to hide behind.
 The resolver is deterministic alias and keyword matching, not an LLM. The
 expectation is never an input to it: the test passes the phrasing alone and
 compares what comes back. `pytest -m regression` runs only the refusal guards.
+
+## Recording a claim
+
+When you learn something about the warehouse that is not written down, record it as a
+claim. It is not served to anyone until it ships.
+[`knowledge/README.md`](knowledge/README.md) has the schema and the states.
+
+1. Copy a file in `knowledge/claims/checkout/`. The file's name is the `id`; pick one
+   you will not want to rename, because entries point at it. Write one sentence, name
+   the one thing it is about, use a role for `recorded_by`, and give the query or the
+   committed artifact that would settle it. The state is `recorded`.
+2. To check it, run the query:
+
+   ```bash
+   python3 plugins/kattfot/skills/explore/scripts/kattfot_explore.py \
+     --question "<the statement>" --sql "<the claim's sql>"
+   ```
+
+   Add `checked_on`, a one-sentence `result` and the manifest's `result_sha`, append
+   `checked` to `history`, and set `review_by` at most 180 days out. If the result
+   contradicts the statement, move on to `withdrawn` and say why; do not delete the file.
+3. To ship it, open **one** pull request that adds the guardrail, coverage entry or
+   glossary term with `claim: <id>` on it, and moves the claim to `shipped` with that
+   entry's `kind` and `id`.
+4. Run `python3 scripts/validate_claims.py`. An `EXPIRED` line is not a failure. It asks
+   for the claim to be checked again, withdrawn or marked `expired`.
+
+Aggregates only: no rows, row keys, contact details or remarks about people, YAML
+comments included. The validator catches the common shapes; the rest is on review.
 
 ## Documentation ownership
 

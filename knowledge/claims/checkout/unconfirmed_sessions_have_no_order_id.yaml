@@ -1,0 +1,23 @@
+id: unconfirmed_sessions_have_no_order_id
+area: checkout
+statement: >-
+  A checkout session that never confirmed carries no order_id, so an order-grain
+  denominator cannot see it.
+about: {kind: column, id: analytics.cart_checkout_session_spine.order_id}
+recorded_by: analytics-owner
+state: shipped
+history:
+  - {state: recorded, date: 2026-08-17}
+  - {state: checked, date: 2026-08-17}
+  - {state: shipped, date: 2026-08-17}
+evidence:
+  kind: query
+  sql: >-
+    SELECT COUNTIF(NOT order_confirmed_flag) AS unconfirmed_sessions,
+    COUNTIF(NOT order_confirmed_flag AND order_id IS NOT NULL) AS with_an_order_id
+    FROM analytics.cart_checkout_session_spine
+  checked_on: 2026-08-17
+  result: 0 of the 11,635 unconfirmed sessions in the committed spine carry an order_id.
+  result_sha: "5c1be41b5f475da0"
+review_by: 2027-02-13
+shipped: {kind: guardrail, id: order_id_is_null_before_confirmation}

@@ -1,0 +1,17 @@
+id: fraud_failures_never_reach_a_decision
+area: checkout
+statement: >-
+  A payment that fails the fraud check is never decisioned, so it is missing from the
+  approval rate's denominator.
+about: {kind: column, id: analytics.cart_checkout_session_spine.fraud_failed_flag}
+recorded_by: payments-pm
+state: recorded
+history:
+  - {state: recorded, date: 2026-08-17}
+evidence:
+  kind: query
+  sql: >-
+    SELECT COUNTIF(fraud_failed_flag) AS fraud_failed,
+    COUNTIF(fraud_failed_flag AND payment_decisioned_flag) AS also_decisioned
+    FROM analytics.cart_checkout_session_spine
+review_by: 2027-02-13
