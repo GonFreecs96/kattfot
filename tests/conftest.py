@@ -38,8 +38,13 @@ name for the same reason. The stateless siblings (`identity`, `pii`) are reachab
 either way, which is why some existing skill scripts import them bare.
 """
 
+import os
 import sys
 from pathlib import Path
+
+# In-process runs must not write to the developer's own audit log. Tests about the
+# log turn it back on and point it at a temporary file.
+os.environ.setdefault("KATTFOT_AUDIT_DISABLE", "1")
 
 ROOT = Path(__file__).resolve().parents[1]
 SKILLS = ROOT / "plugins" / "kattfot" / "skills"

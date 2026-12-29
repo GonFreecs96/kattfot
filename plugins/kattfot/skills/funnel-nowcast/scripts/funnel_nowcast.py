@@ -61,7 +61,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from _shared import spine  # noqa: E402
+from _shared import run_audit, spine  # noqa: E402
 
 LANE = "FORECAST"
 
@@ -399,7 +399,8 @@ def resolve_target(spec: dict, arg: str | None) -> tuple[str, str, dict]:
     if not cfg:
         spine.refuse(
             f"the spec sourced from {spec.get('source_view', '?')} declares no "
-            f"`nowcast:` block, so no stage is authorized for now-casting."
+            f"`nowcast:` block, so no stage is authorized for now-casting.",
+            rule="SPINE-UNSUPPORTED",
         )
     allowed = list(cfg.get("stages") or [])
     stage = arg or cfg.get("default_stage") or (allowed[0] if allowed else None)
@@ -408,7 +409,8 @@ def resolve_target(spec: dict, arg: str | None) -> tuple[str, str, dict]:
             f"stage '{stage}' is not a now-cast target. The nowcast block "
             f"authorizes: {', '.join(allowed)} — deep stages with a real "
             f"maturation tail. Fast-settling stages are read on governed "
-            f"actuals instead (kattfot:query-metric / kattfot:stage-timing)."
+            f"actuals instead (kattfot:query-metric / kattfot:stage-timing).",
+            rule="NOWCAST-STAGE",
         )
     transitions = {t.get("maturity_stage"): t["to"] for t in spec.get("transitions") or []}
     for s in spec.get("stages") or []:
@@ -449,6 +451,7 @@ def development_weeks(spec: dict, stage: str, cfg: dict) -> int:
 # ---------------------------------------------------------------------------
 
 
+@run_audit.audited(__file__, "spine")
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     spine.add_common_args(
@@ -613,6 +616,10 @@ def main() -> None:
         "warnings": warnings,
     }
     out.update(spine.fixture_provenance(args.engine))
+    spine.audit_run(
+        out, dimensions=[dim] if dim else [], filters=filters,
+        empty=not size_rows,
+    )
     json.dump(out, sys.stdout, indent=2, default=str)
     sys.stdout.write("\n")
 

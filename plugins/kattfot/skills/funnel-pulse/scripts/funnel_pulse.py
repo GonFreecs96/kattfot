@@ -53,7 +53,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from _shared import spine  # noqa: E402
+from _shared import run_audit, spine  # noqa: E402
 
 
 def stage_windows(
@@ -179,6 +179,7 @@ def branch_sql(spec: dict, by: str, where: str, deep_key: str, *, engine=None) -
     )
 
 
+@run_audit.audited(__file__, "spine")
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     spine.add_common_args(ap)
@@ -451,6 +452,10 @@ def main() -> None:
         "warnings": warnings,
     }
     out.update(spine.fixture_provenance(args.engine))
+    spine.audit_run(
+        out, dimensions=[by], filters=filters,
+        empty=not stage_rows,
+    )
     json.dump(out, sys.stdout, indent=2, default=str)
     sys.stdout.write("\n")
 

@@ -39,8 +39,9 @@ also the [glossary](glossary.md) and [runbook](runbook.md).*
   `2026-08-17`, recorded in `data/kattfot/sample/FIXTURES.md`).
 - **Output:** query/analysis skills write a markdown artifact to
   `outputs/kattfot/{date}-{slug}.md` (override `KATTFOT_OUTPUTS_DIR`), print the
-  path, and **do not paste the artifact into chat**. `query-metric` also
-  appends a trace line to `outputs/kattfot/audit-log.jsonl`.
+  path, and **do not paste the artifact into chat**. Every
+  skill that reads data, and `promote`, also appends a trace line to
+  `outputs/kattfot/audit-log.jsonl`, refusals included.
 - **Refusals** name the rule (R1–R6) + the offending input, give the
   allow-list, propose no rule-violating workaround, and **write no
   artifact**. R6/PII is a hard, code-enforced refuse with no override.

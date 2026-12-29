@@ -51,6 +51,7 @@ sys.path.insert(0, str(SKILLS / "query-metric" / "scripts"))
 
 from _shared import adapters as adapters_lib  # noqa: E402
 from _shared import reconcile as rc  # noqa: E402
+from _shared import run_audit  # noqa: E402
 import kattfot_query as aq  # noqa: E402
 
 try:
@@ -153,6 +154,7 @@ def maybe_definition_drift(their_artifact: str | None, metric: dict) -> dict | N
     return rc.definition_drift(their_sha, metric["_def_sha"])
 
 
+@run_audit.audited(__file__, "governed")
 def main() -> int:
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     p.add_argument("--metric", required=True)
@@ -222,6 +224,11 @@ def main() -> int:
             "fixtures, so the cause attribution is a demonstration of the mechanism "
             "rather than a statement about any real disagreement."
         )
+    run_audit.write(
+        {**verdict, "metric_name": args.metric, "filters": dict(base.filters),
+         "time_range": verdict["our_window"]},
+        outcome=run_audit.EMPTY if verdict["ours"] is None else run_audit.ANSWERED,
+    )
     print(json.dumps(verdict, default=str, indent=2))
     return 0
 

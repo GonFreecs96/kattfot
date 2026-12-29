@@ -30,7 +30,7 @@ treated as stronger than it is.
 | 8 | Warn-level guardrails | `config/guardrails.yaml`, `_shared/guardrails.py` |
 | 9 | Instrumentation coverage register | `config/coverage.yaml`, `_shared/coverage.py` |
 | 10 | The scrub gate | `scripts/scrub_check.py` |
-| 11 | Audit trail | `query-metric`'s audit-log writer |
+| 11 | Audit trail and job labels | `_shared/run_audit.py`, `_shared/job_labels.py` |
 
 Layer 2 is the one that makes every layer above it more than advisory: skip
 it, and an agent under pressure ("just this once") can reach the warehouse
@@ -385,19 +385,51 @@ is an error (exit 2), never a pass.
 
 ## 11. The audit trail
 
-**Mechanism.** Every `query-metric` run appends one JSON line to
-`audit-log.jsonl`: the metric, tier, engine, dimensions, filters, time range,
-row count, the manifest, the acting software **agent** (skill + plugin
-version), and — on the BigQuery path — the authenticated user's email. The
-agent/email pair is a delegation record in the sense of W3C PROV: which
+**Mechanism.** Every run of `query-metric`, `reconcile`, `explore`, `promote` or a
+spine skill appends one JSON line to `audit-log.jsonl`. For a completed read it
+holds the metric, tier, engine, dimensions, filters, time range, row count, the
+manifest where the lane has one, the acting software **agent** (skill + plugin
+version), and — on the BigQuery path — the authenticated user's email. Five more
+fields say how the run went:
+
+| Field | Value |
+|---|---|
+| `skill` | The skill, or `script-<name>` for a developer script |
+| `lane` | `governed`, `spine` or `exploratory`; null for `promote`, which answers no question |
+| `invocation_id` | One random id per run, inherited by sub-processes |
+| `outcome` | `answered`, `refused`, `empty` or `error` |
+| `refusal_rule` | The rule that fired; null unless `refused` |
+
+A run is `refused` when the request was well formed and governance does not offer
+what it asked for. Malformed input (a bad date range, a repeated flag) and a spec
+that contradicts itself are an `error`, with no rule. Besides `R1` to `R6` and the
+`EXPLORE-` and `PROMOTE-` rules, the log uses:
+
+| Rule | Fires when |
+|---|---|
+| `SPINE-UNREGISTERED` | The module, spine or transition asked for is not registered |
+| `SPINE-UNSUPPORTED` | The spine's spec does not declare the stages, transitions or now-cast block the skill needs |
+| `NOWCAST-STAGE` | The stage is not one the spec authorizes for now-casting |
+| `IDENTITY` | The credentials are not a person's |
+
+A refused or failed run's line holds the rule and nothing about the request: a
+refused request is where a personal column is most likely to appear. Lines written
+before these fields existed still verify, because the chain covers line bytes and
+not a schema. The agent/email pair is a delegation record in the sense of W3C PROV: which
 software acted, on behalf of which person. Each line is folded into a
 **hash chain** (`_shared/audit_chain.py`): a sidecar `audit-log.jsonl.head`
 records `head_i = SHA-256(head_{i-1} || line_i)` and the entry count, and
 `kattfot:verify --audit-log` replays the file to detect any edit, reorder,
 insertion, or truncation.
 
+On BigQuery the same run also labels its **warehouse jobs**
+(`_shared/job_labels.py`): `source` (`kattfot-<skill>`, or `kattfot-script-<name>`
+for developer scripts), `invocation_id`, and `metric_name` on jobs that run a
+governed metric. The shared `invocation_id` ties a job back to its audit line.
+Labels never hold an identity or a filter value.
+
 **What this guarantees.** A who-ran-what-when record exists for every
-governed query, append-only, and it never contains row-level data — a trace,
+completed read, append-only, and it never contains row-level data — a trace,
 not a copy. With the hash chain, the log and its committed head can no longer
 *silently* diverge: falsifying history means rewriting both consistently, and
 a head recorded anywhere outside the file (a git commit, a printed artifact)
@@ -405,6 +437,11 @@ pins the entire prefix behind it.
 
 **What this does not guarantee.**
 
+- **Labels and run fields are not a control.** Client code sets them, so anyone
+  who can run a query can leave them off or set them to something else. They
+  measure use; identity and warehouse permissions decide access.
+- **Not every refusal is seen.** One the agent makes before calling a helper leaves
+  no line, and a dry run is never logged.
 - **Writing is best-effort.** An audit-log failure never blocks a query, so
   the log's completeness depends on the filesystem being writable, not on
   the query having succeeded. The head sidecar is best-effort too; a missing

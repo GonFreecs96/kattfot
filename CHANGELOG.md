@@ -13,6 +13,8 @@ Branch `tier-0-research-pass`, then `scrub-gate-shapes`.
   `invocation_id` and, for a governed metric, `metric_name` (`_shared/job_labels.py`),
   in place of the one static `kattfot-spine-skill` label. `KATTFOT_SCRIPT_NAME` marks
   developer scripts; both demo scripts set it.
+- Audit lines carry `skill`, `lane`, `invocation_id`, `outcome` and `refusal_rule`.
+  Older lines still verify.
 - Scrub gate: shape rules that name nothing (`ticket-key`, `record-id`, `issue-ref`,
   `email`, `owner-placeholder`); an optional local list of regexes, loaded from the
   file `KATTFOT_SCRUB_EXTRA` names, whose hits print an index and never the pattern;
@@ -45,6 +47,15 @@ Branch `tier-0-research-pass`, then `scrub-gate-shapes`.
   queries nothing. `pytest -m regression` runs only the refusal guards.
 
 ### Changed
+- The spine skills, `reconcile` and `promote` now write an audit line, and so does a
+  refused or failed run of any audited skill (`_shared/run_audit.py`). Before, only a
+  completed `query-metric` or `explore` read did. A refused or failed run records the
+  rule and nothing about the request.
+- Spine refusals that had no rule id now have one in the audit log:
+  `SPINE-UNREGISTERED`, `SPINE-UNSUPPORTED`, `NOWCAST-STAGE`. Messages and exit codes
+  are unchanged.
+- A failed user lookup no longer ends a completed BigQuery read: the audit line is
+  written without a user.
 - The scrub gate matches whole files, not lines, so a deny token whose pattern allows
   whitespace is caught across a line break. File names are scanned, and a file with a
   stray non-UTF-8 byte is read instead of skipped. A verbatim copy of the vendored chart

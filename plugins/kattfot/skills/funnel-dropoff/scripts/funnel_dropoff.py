@@ -41,7 +41,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from _shared import spine  # noqa: E402
+from _shared import run_audit, spine  # noqa: E402
 
 
 def stage_columns(spec: dict, cutoffs: dict, params: dict) -> list:
@@ -254,6 +254,7 @@ def chart_spec_for(spec: dict, group: dict, title: str, meta: dict, *, mock: boo
     }
 
 
+@run_audit.audited(__file__, "spine")
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     spine.add_common_args(
@@ -265,7 +266,8 @@ def main() -> None:
     if not spec.get("stages"):
         spine.refuse(
             f"the spec sourced from {spec.get('source_view', '?')} declares no "
-            f"`stages:`, so it has no funnel to decompose."
+            f"`stages:`, so it has no funnel to decompose.",
+            rule="SPINE-UNSUPPORTED",
         )
     dim = args.group_by
     spine.validate_dimension(spec, dim)
@@ -358,6 +360,10 @@ def main() -> None:
         "warnings": warnings,
     }
     out.update(spine.fixture_provenance(args.engine))
+    spine.audit_run(
+        out, dimensions=[dim] if dim else [], filters=filters,
+        empty=not any(g["stages"][0]["count"] for g in groups),
+    )
     json.dump(out, sys.stdout, indent=2, default=str)
     sys.stdout.write("\n")
 

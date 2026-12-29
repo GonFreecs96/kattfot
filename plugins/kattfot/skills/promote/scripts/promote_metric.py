@@ -44,6 +44,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from _shared import explore_artifact as explore_artifact_lib  # noqa: E402
 from _shared import exploration as exploration_lib  # noqa: E402
 from _shared import manifest as manifest_lib  # noqa: E402
+from _shared import run_audit  # noqa: E402
 from _shared import sqlguard  # noqa: E402
 from _shared.pii import is_pii_column  # noqa: E402
 
@@ -84,7 +85,7 @@ NEEDS = "NEEDS-DECISION"
 
 def refuse(message: str) -> None:
     sys.stderr.write(message.rstrip() + "\n")
-    sys.exit(REFUSAL_EXIT)
+    raise run_audit.Refusal(REFUSAL_EXIT, message)
 
 
 def parse_artifact(path: Path) -> tuple[dict, str, dict]:
@@ -322,6 +323,7 @@ def compose_draft(
     return "\n".join(lines)
 
 
+@run_audit.audited(__file__, None)
 def main():
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     p.add_argument("--artifact", required=True, help="path to a kattfot:explore artifact (.md)")
@@ -359,6 +361,11 @@ def main():
             f"pick another --name."
         )
     out_path.write_text(compose_draft(args.name, fm, sql, shape, artifact, warnings))
+    # The exploration's own query_sha, so a promotion can be traced to it.
+    run_audit.write(
+        {"skill": "promote", "manifest": {"query_sha": manifest_lib.query_sha(sql, params)}},
+        outcome=run_audit.ANSWERED,
+    )
 
     print(
         json.dumps(
