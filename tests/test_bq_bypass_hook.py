@@ -84,12 +84,12 @@ MUST_ALLOW = [
     "wget https://example.com/file.txt",
     # Path fragments that merely contain "dbt"/"mf" as a substring or a path
     # component, never as a command token, must stay allowed.
-    "cat vendor/data-dbt/dbt/profiles.yml",
-    "cat vendor/data-dbt/dbt/dbt_project.yml",
-    "find vendor/data-dbt/dbt/models -iname '*checkout*'",
-    "grep -rn semantic_model vendor/data-dbt/dbt",
-    "ls vendor/data-dbt",
-    "cd vendor/data-dbt && git log --oneline -5",
+    "cat vendor/example-dbt/dbt/profiles.yml",
+    "cat vendor/example-dbt/dbt/dbt_project.yml",
+    "find vendor/example-dbt/dbt/models -iname '*checkout*'",
+    "grep -rn semantic_model vendor/example-dbt/dbt",
+    "ls vendor/example-dbt",
+    "cd vendor/example-dbt && git log --oneline -5",
     # Prose that merely NAMES the tool, with no real subcommand after it. The
     # first two are the shapes that tripped an earlier `dbt\\s+\\S` matcher while
     # documenting a roadmap: a plain space satisfies the boundary class, so any
@@ -202,7 +202,7 @@ MUST_DENY = [
     "dbt run --select stg_checkout_events",
     "dbt debug",
     "dbt show --inline \"select 1\"",
-    "cd vendor/data-dbt && dbt run",
+    "cd vendor/example-dbt && dbt run",
     "mf query --metrics cart_to_checkout_started_conversion --group-by metric_time",
     "mf health-checks",
     'python3 plugins/kattfot/skills/query-metric/scripts/kattfot_query.py --metric foo && dbt run',
@@ -210,7 +210,7 @@ MUST_DENY = [
     'sh -c "mf query --metrics foo"',
     # Global flags before the subcommand, including a flag taking a
     # space-separated value — the shape the subcommand list must still catch.
-    "dbt --profiles-dir vendor/data-dbt run",
+    "dbt --profiles-dir vendor/example-dbt run",
     "dbt --debug run --select checkout_funnel_weekly",
     "dbt -t prod build",
     "dbt --profiles-dir ./x --target prod test",

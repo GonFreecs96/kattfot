@@ -1,7 +1,7 @@
 ---
 name: recognised_revenue
 display_name: Recognised revenue (system of record)
-owner: finance
+owner: finance-owner
 version: 1
 last_reviewed: 2026-10-28
 module: checkout

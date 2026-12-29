@@ -339,17 +339,30 @@ verbatim rather than being read as the whole population.
 
 ## 10. The scrub gate
 
-**Mechanism.** `scripts/scrub_check.py` walks every git-tracked file and
-matches a fixed deny-list of tokens — the name of the private repository this
-template was derived from, carrier/partner names, internal warehouse
-dataset/column identifiers, internal issue-tracker project-key prefixes, and
-contact addresses — case-insensitively, line by line. `tests/test_scrub_check.py`
-runs it as part of `pytest`.
+**Mechanism.** `scripts/scrub_check.py` reads every git-tracked text file and
+every file's name, and applies three sets of rules:
+
+- a closed deny-list of tokens — the name of the private repository this
+  template was derived from, carrier/partner names, internal warehouse
+  dataset/column identifiers, internal issue-tracker project-key prefixes, and
+  contact addresses — matched case-insensitively;
+- shapes, which name nothing: a ticket key, a single-letter record id, an issue
+  number, an email address outside `example.com` and noreply domains, and an
+  `owner:` / `smes:` value that is not a role placeholder;
+- an optional local list, loaded when `KATTFOT_SCRUB_EXTRA` names a file kept
+  outside the repo. The deny-list is public, so a private name added to it would
+  be published; the local list is where such names go. A hit from it prints the
+  pattern's line number, never the pattern.
+
+`tests/test_scrub_check.py` runs the first two as part of `pytest`. With
+`--commits <range>` the same rules read commit subjects, bodies, authors and
+committers, and CI does that for every pull request.
 
 **What this guarantees.** The specific, known-sensitive tokens this template
 was scrubbed of cannot silently re-enter the repository through a later
 contribution, because the check runs on every `pytest` invocation, not just
-in a separate CI job someone might skip.
+in a separate CI job someone might skip. A local list that is set but unusable
+is an error (exit 2), never a pass.
 
 **What this does not guarantee.**
 
@@ -358,9 +371,17 @@ in a separate CI job someone might skip.
   system this was derived from. `scripts/scrub_check.py`'s own module
   docstring says this plainly: "human review of new prose is still the
   durable control."
-- **It matches line by line.** A token split across a line break is not
-  caught — a deliberate, documented trade for output that can name a line
-  number.
+- **CI cannot run the local list**, by design. Whoever holds one has to run it
+  before pushing and say so in the pull request.
+- **Shapes are guesses.** A lower-case ticket key, an issue number under three
+  digits, or a person's name written like a role passes, and the vendored chart
+  bundle is checked for names only.
+- **A token wrapped across two comment lines is missed**, because the comment
+  marker sits in the middle of it.
+- **It reads text.** Inside a binary file (an image, a PDF) nothing is checked but
+  the file's name.
+- **CI checks a commit after it is public.** A failed commit scan on a pull
+  request reports a leak; it does not prevent one.
 
 ## 11. The audit trail
 

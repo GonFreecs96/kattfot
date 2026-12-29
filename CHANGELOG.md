@@ -6,9 +6,15 @@ are no git tags yet.
 
 ## [Unreleased]
 
-Branch `tier-0-research-pass`.
+Branch `tier-0-research-pass`, then `scrub-gate-shapes`.
 
 ### Added
+- Scrub gate: shape rules that name nothing (`ticket-key`, `record-id`, `issue-ref`,
+  `email`, `owner-placeholder`); an optional local list of regexes, loaded from the
+  file `KATTFOT_SCRUB_EXTRA` names, whose hits print an index and never the pattern;
+  and `--commits <range>`, which scans commit subjects, bodies, authors and
+  committers. CI runs the commit scan on pull requests. A scan that cannot be done as
+  asked (unreadable list, invalid regex, bad or empty range) exits 2.
 - CI: `.github/workflows/tests.yml` runs `pytest`, `scripts/scrub_check.py` and
   `scripts/demo_skills.py` on Python 3.9 and 3.12 for every push and pull request.
   The "this repo has no CI" notes in the docs and test docstrings now point at it.
@@ -35,6 +41,12 @@ Branch `tier-0-research-pass`.
   queries nothing. `pytest -m regression` runs only the refusal guards.
 
 ### Changed
+- The scrub gate matches whole files, not lines, so a deny token whose pattern allows
+  whitespace is caught across a line break. File names are scanned, and a file with a
+  stray non-UTF-8 byte is read instead of skipped. A verbatim copy of the vendored chart
+  bundle inside a rendered example is no longer scanned a second time.
+- Coverage-register owners are role placeholders throughout (`web-eng`, `data-eng`,
+  `support-eng`), and prose the new shape rules caught is reworded.
 - `R1-AMBIGUOUS` scores a miss on the distinctive part of each name, ignoring tokens
   common to most of the catalog (`rate`, `to`; `catalog_common_tokens`, at least half
   the names and at least three). Found by the golden suite: `aproval_rate` refused as a

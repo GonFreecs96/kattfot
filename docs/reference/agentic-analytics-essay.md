@@ -20,7 +20,7 @@ the rest of this documentation suite.*
   ontology-lite enrichment of an existing warehouse before ever standing up
   a graph database.**
 - **The evidence is now quantitative: in a widely-cited insurance-domain
-  benchmark, GPT-4 answering natural-language questions directly against a
+  benchmark, GPT 4 answering natural-language questions directly against a
   SQL schema scored 16.7% accuracy and 0% on schema-intensive questions;
   backing the same LLM with a knowledge graph raised accuracy to 54.2% (~3x).
   The domain in that benchmark was insurance, but the structural lesson —
@@ -154,7 +154,7 @@ Each triple is an atomic, independently queryable fact. The relationship
 (`:hasPayment`) is identified by a URI and is itself a first-class object —
 you can attach metadata to it, reason over it, and traverse it without
 computing a `JOIN`. Contrast the relational equivalent, where "this order's
-payment is #5591" lives implicitly in a foreign-key relationship between an
+payment is number 5591" lives implicitly in a foreign-key relationship between an
 `orders` table and a `payments` table and must be reassembled by a query
 writer who already knows the schema. This is the deep reason knowledge
 graphs help LLMs: the relationships that a human analyst carries in their
@@ -339,7 +339,7 @@ question*. The failure is contextual, not syntactic. Evidence:
   centrally, rather than leaving it to be re-derived per question.
 - The headline result is the **data.world insurance benchmark** (Sequeda,
   Allemang, Jacob; arXiv 2311.07509, Nov 2023, later in GRADES-NDA 2024).
-  Using GPT-4 zero-shot over the **OMG Property & Casualty insurance data
+  Using GPT 4 zero-shot over the **OMG Property & Casualty insurance data
   model**, with 43 enterprise questions arranged on two axes (question
   complexity: reporting → KPIs; schema complexity: few → many tables):
   - **SQL directly on the schema: 16.7% overall accuracy.**
@@ -713,7 +713,7 @@ confirms.
   context is a hint, not a guarantee." Production reliability needs
   deterministic compilation/guardrails (the semantic layer compiling to
   SQL, validation of generated queries — exactly what `kattfot`'s allow-list
-  and refusal rules are), not just better prompts. GPT-5-class agentic
+  and refusal rules are), not just better prompts. GPT 5-class agentic
   modes still completed only ~29% of the hardest enterprise text-to-SQL
   tasks in one cited benchmark (BIRD-Interact).
 - **Vendor framing colors the sources.** Much of the best-written material
@@ -721,7 +721,7 @@ confirms.
   data.world) with an interest in selling the conclusion. The independent
   academic results (Sequeda et al.; Tu et al.) and standards bodies (W3C,
   ISO, OMG) are the firmer ground.
-- **Benchmark scope.** The data.world 3× result uses GPT-4 (2023) on a
+- **Benchmark scope.** The data.world 3× result uses GPT 4 (2023) on a
   **Property & Casualty insurance** schema, not e-commerce, and one curated
   43-question set; the structural lesson (KGs help most on schema-intensive
   questions) is robust across domains, but treat the exact multiple as

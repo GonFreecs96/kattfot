@@ -31,7 +31,10 @@ Every `owner:` and `smes:` value in the bundled catalog is a **neutral
 placeholder** (`analytics-owner`, `payments-pm`, `fulfilment-pm`). They are
 deliberately not names or email addresses: a public template that shipped real
 contact details would be leaking, and one that shipped plausible-looking fake
-names would invite somebody to route a real question to nobody.
+names would invite somebody to route a real question to nobody. In this repo the
+scrub gate enforces it: a value must read `<area>-owner`, `<area>-pm` or
+`<area>-eng`. A fork with real owners drops that rule from
+`scripts/scrub_check.py`.
 
 Replace them with real people when you fork this. A definition owned by
 `analytics-owner` is a definition owned by nobody, and the whole point of the

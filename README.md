@@ -139,8 +139,9 @@ system prompt:
   sessions, the share that *ended* in each mutually exclusive branch) and
   **percentiles** (a median is not a ratio of two sums).
 - **A scrub gate.** `scripts/scrub_check.py` blocks the private-original
-  names this template was derived from, and the test suite asserts the repo
-  stays clean.
+  names this template was derived from, and anything shaped like an internal
+  ticket, record id or contact address, in files and in commit messages. The
+  test suite asserts the repo stays clean.
 
 The full reasoning behind each control — including what each one does
 **not** guarantee — is in [`docs/governance-model.md`](docs/governance-model.md).

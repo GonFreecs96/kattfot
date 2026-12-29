@@ -49,7 +49,7 @@ def test_adc_authorized_user_ok(adc):
 
 
 def test_adc_service_account_fails(adc):
-    path = adc({"type": "service_account", "client_email": "svc@proj.iam"})
+    path = adc({"type": "service_account", "client_email": "svc@example.com"})
     r = doctor.check_adc(path)
     assert r["status"] == doctor.FAIL
     assert "service account" in r["detail"]

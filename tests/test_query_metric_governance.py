@@ -242,7 +242,7 @@ def test_parse_time_range_last_n_weeks():
     today = dt.date(2026, 6, 8)
     start, end = aq.parse_time_range("last_12_weeks", 8, today)
     assert end == aq.last_completed_monday(today)
-    assert (end - start).days == 11 * 7  # N weeks inclusive => (N-1)*7 days span
+    assert (end - start).days == 11 * 7  # N weeks inclusive => (N - 1)*7 days span
 
 
 def test_parse_time_range_explicit_dates():
