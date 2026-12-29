@@ -91,13 +91,18 @@ Branch `tier-0-research-pass`, then `scrub-gate-shapes`.
 
 ### Fixed
 - `scripts/validate_claims.py` let through a plugin path ending in `knowledge` with no
-  slash after it, a query returning row keys through a function or brackets or with no
-  aggregate at all, a receipt git does not track, a repeated YAML key, and a repeated
-  guardrail or coverage id that hid the first entry's `claim:`. All are refused now.
-- It exits 2, not 1 with a traceback, when a register, the marketplace file or a glossary
-  file cannot be read.
-- It no longer reads "U.S.", "e.g." or "vs." as the end of a sentence, or
-  `COUNT(DISTINCT order_id) AS order_id` as returning rows.
+  slash after it, a query returning row keys through a function or brackets in the common
+  forms, one with no aggregate at all, a receipt git does not track, a repeated YAML key,
+  and a repeated guardrail or coverage id that hid the first entry's `claim:`. The query
+  check is not a SQL parser and can be got around; `knowledge/README.md` says how, and
+  that window functions are refused only in the outer `SELECT` list.
+- It exits 2, not 1 with a traceback, when a register, the marketplace file, a glossary
+  file or a file under `plugins/` cannot be read, on a symlink loop there, and when a
+  metric's frontmatter is a list. A folder it may not list, under `plugins/` or
+  `knowledge/claims/`, was skipped in silence and now exits 2 too.
+- It no longer reads "U.S.", "e.g." or "vs." as the end of a sentence unless, after "U.S."
+  or "vs.", a capital letter follows. `COUNT(DISTINCT order_id) AS order_id` no longer
+  reads as returning rows, nor do `STDDEV`, `VARIANCE`, `CORR` and `LOGICAL_OR`.
 - `docs/reference/research-review.md` §5 no longer attributes CI-validated metric SQL
   to Zhong et al. (a text-to-SQL evaluation methodology) — the same correction §6
   already carried. Closes HANDOFF item 5.

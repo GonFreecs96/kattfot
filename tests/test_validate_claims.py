@@ -11,6 +11,7 @@ never runs a query, and neither would a deployment's.
 
 import datetime as dt
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -131,11 +132,27 @@ def test_a_malformed_field_is_named(repo, field, value, words):
 @pytest.mark.parametrize(
     "statement",
     ["Carts in the U.S. market confirm faster.", "Slow methods, e.g. bank transfer, settle late.",
-     "Web vs. marketplace conversion differs."],
+     "Web vs. marketplace conversion differs.", "Some days, e.g. Mondays, start slowly."],
 )
 def test_an_abbreviation_does_not_end_a_sentence(repo, statement):
     edit(repo, CHECKED, lambda d: d.update(statement=statement))
     assert problems(repo) == []
+
+
+@pytest.mark.parametrize(
+    "statement, one_sentence",
+    [
+        ("Carts ship to the U.S. They arrive late.", False),
+        ("Web converts better vs. App loses always.", False),
+        # the stated limit, both ways
+        ("Carts in the U.S. Midwest confirm faster.", False),
+        ("Carts ship to the U.S. they arrive late.", True),
+    ],
+)
+def test_a_capital_after_an_abbreviation_starts_a_sentence(repo, statement, one_sentence):
+    edit(repo, CHECKED, lambda d: d.update(statement=statement))
+    found = problems(repo)
+    assert any("exactly one sentence" in p for p in found) is not one_sentence, found
 
 
 def test_an_unregistered_area_is_refused(repo):
@@ -367,6 +384,9 @@ def test_a_query_that_is_not_an_aggregate_over_known_views_is_refused(repo, sql,
         f"SELECT market FROM {SPINE} GROUP BY market HAVING COUNT(order_id) > 10",
         f"WITH t AS (SELECT DISTINCT s.order_id, market FROM {SPINE} s) "
         "SELECT market, COUNT(order_id) AS n FROM t GROUP BY market ORDER BY COUNT(order_id)",
+        *(f"SELECT {f} AS x FROM {SPINE}" for f in (
+            "STDDEV(1)", "STDDEV_POP(1)", "VARIANCE(1)", "VAR_SAMP(1)", "CORR(1, 1)",
+            "LOGICAL_OR(returned_flag)", "LOGICAL_AND(returned_flag)")),
     ],
 )
 def test_counting_row_keys_is_fine(repo, sql):
@@ -383,6 +403,30 @@ def test_the_stated_limits_of_the_query_check(repo):
     fine = f"SELECT cart_created_at, COUNT(*) AS n FROM {SPINE} GROUP BY cart_created_at"
     edit(repo, RECORDED, lambda d: d["evidence"].update(sql=fine))
     assert problems(repo) == []
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        f"SELECT MAX(n) AS m FROM (SELECT ROW_NUMBER() OVER () AS n FROM {SPINE})",
+        f"SELECT MAX(n) AS m FROM (SELECT ARRAY_AGG(market) AS n FROM {SPINE})",
+        f"SELECT market, COUNT(*) AS n FROM {SPINE} GROUP BY market "
+        "QUALIFY RANK() OVER (ORDER BY COUNT(*)) = 1",
+        f"SELECT APPROX_QUANTILES(cart_created_at, 4) AS q FROM {SPINE}",
+        f"SELECT APPROX_TOP_COUNT(market, 4) AS q FROM {SPINE}",
+        f"SELECT o, COUNT(*) AS n FROM {SPINE}, UNNEST([order_id]) AS o GROUP BY o",
+        f"SELECT t, COUNT(*) AS n FROM {SPINE} AS t GROUP BY t",
+    ],
+)
+def test_what_the_query_check_is_documented_to_let_through(sql):
+    """Not wanted, but said in `knowledge/README.md`: the check is not a SQL parser. If one
+    of these starts to be refused, correct the sentence there."""
+    assert vc._check_sql(sql, {SPINE}) == []
+
+
+def test_a_row_key_in_an_approximate_list_is_still_refused():
+    found = vc._check_sql(f"SELECT APPROX_TOP_COUNT(order_id, 4) AS q FROM {SPINE}", {SPINE})
+    assert "returns rows (order_id)" in found[0]
 
 
 @pytest.mark.parametrize(
@@ -576,6 +620,7 @@ def test_a_problem_exits_1(repo, capsys):
 
 
 MARKET = ".claude-plugin/marketplace.json"
+METRIC = "plugins/kattfot/skills/query-metric/metrics/checkout/payment-approval-rate.md"
 VIEW_DDL = "plugins/kattfot/skills/query-metric/views/cart_checkout_session_spine.sql"
 
 
@@ -593,6 +638,9 @@ VIEW_DDL = "plugins/kattfot/skills/query-metric/views/cart_checkout_session_spin
         ("plugins/kattfot/glossary/cart.md", b"---\nterm: \xff\n---\n"),
         (VIEW_DDL, b"\xff"),
         ("plugins/kattfot/skills/query-metric/entities/order.md", b"---\nentity: [a]\n---\n"),
+        ("plugins/kattfot/skills/query-metric/entities/order.md", b"---\n- a\n---\n"),
+        (METRIC, b"---\n- a\n---\n"),
+        (METRIC, b"---\nname: [unclosed\n---\n"),
         (MARKET, None),
         (MARKET, b"{not json"),
         (MARKET, b"[]"),
@@ -610,6 +658,35 @@ def test_a_check_that_could_not_be_done_exits_2(repo, capsys, rel, content):
         path.write_bytes(content)
     assert vc.main(["--root", str(repo)]) == 2
     assert "ERROR" in capsys.readouterr().err
+
+
+@pytest.mark.skipif(not hasattr(os, "geteuid") or os.geteuid() == 0,
+                    reason="permissions do not stop this user")
+@pytest.mark.parametrize("rel", [MARKET, "plugins/kattfot/hooks/hooks.json",
+                                 "plugins/kattfot/hooks", "knowledge/claims/browse"])
+def test_what_may_not_be_read_exits_2(repo, capsys, rel):
+    """A folder counts too: skipping it would pass a scan that did not happen."""
+    (repo / "knowledge/claims/browse").mkdir()
+    path = repo / rel
+    mode = path.stat().st_mode
+    path.chmod(0)
+    try:
+        assert vc.main(["--root", str(repo)]) == 2
+    finally:
+        path.chmod(mode)
+    assert "ERROR" in capsys.readouterr().err
+
+
+def test_a_symlink_loop_under_plugins_exits_2(repo, capsys):
+    (repo / "plugins/one").symlink_to(repo / "plugins/two")
+    (repo / "plugins/two").symlink_to(repo / "plugins/one")
+    assert vc.main(["--root", str(repo)]) == 2
+    assert "cannot be scanned in full" in capsys.readouterr().err
+
+
+def test_a_dangling_link_elsewhere_is_not_a_problem(repo):
+    (repo / "plugins/gone").symlink_to(repo / "nowhere")
+    assert problems(repo) == []
 
 
 # --- the committed examples say what the fixtures say -------------------------
