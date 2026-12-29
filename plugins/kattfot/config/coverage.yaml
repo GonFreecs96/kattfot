@@ -32,6 +32,9 @@
 # `blocker`. `asks` is the human-curated field — it is what a stakeholder's
 # phrasing matches against, so keep it natural-language and generous.
 #
+# Optional: `claim`, the id of the checked claim an entry came from. Nothing reads it
+# at run time.
+#
 # OWNERS ARE ROLE PLACEHOLDERS, NOT PEOPLE. A public template has no business
 # carrying names; a real register names a person, because "who owns this" is the
 # whole point of the field. Ticket keys are fictional.

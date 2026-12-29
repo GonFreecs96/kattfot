@@ -29,6 +29,10 @@
 # is metadata for the entity registry and the `load-context entity/{name}`
 # scope.
 #
+# `claim:` is optional: the id of the checked claim a rule came from, for whoever
+# reviews the rule next. The matchers ignore it, and claims themselves are not
+# shipped with the plugin.
+#
 # THE CONTENT BELOW DESCRIBES THIS TEMPLATE'S FICTIONAL D2C BOOK. The dates and
 # effects are authored to be coherent with `scripts/generate_fixtures.py` — the
 # checkout-version cutover in particular is the generator's real one, so a query
@@ -108,6 +112,7 @@ notes:
 
   - id: order_id_is_null_before_confirmation
     entity: order
+    claim: unconfirmed_sessions_have_no_order_id
     applies_to_columns: [order_id]
     message: >-
       `order_id` is NULL on every session that never confirmed, so an

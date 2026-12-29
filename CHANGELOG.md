@@ -9,6 +9,14 @@ are no git tags yet.
 Branch `tier-0-research-pass`, then `scrub-gate-shapes`.
 
 ### Added
+- The claims layer: `knowledge/claims/<area>/<id>.yaml`, one fact per file with its
+  evidence, state and review-by date, never shipped with the plugin. A claim reaches
+  users only through a pull request that adds or corrects a guardrail, coverage entry or
+  glossary term and links the two by id. `scripts/validate_claims.py` checks it, inside
+  `pytest` too; a claim past its review-by date is flagged and does not fail the run.
+  Seven seed claims on the checkout module.
+- Guardrail and coverage entries may carry `claim:`, the id of the claim they came from.
+  `order_id_is_null_before_confirmation` is the first.
 - `kattfot:usage`, the nineteenth functional skill: a usage report over audit logs and
   an optional warehouse job-log export (users, runs by skill and lane, refusals by rule,
   cannot-answer rate, explorations promoted, runs without an `invocation_id`), with a

@@ -1,0 +1,17 @@
+# Expired unchecked: the query below was never run before review_by passed.
+id: returns_only_follow_delivery
+area: checkout
+statement: A return is only ever initiated on an order that was delivered.
+about: {kind: entity, id: order}
+recorded_by: fulfilment-eng
+state: expired
+history:
+  - {state: recorded, date: 2026-04-06}
+  - {state: expired, date: 2026-08-17}
+evidence:
+  kind: query
+  sql: >-
+    SELECT COUNTIF(returned_flag) AS returned,
+    COUNTIF(returned_flag AND NOT delivered_flag) AS returned_before_delivery
+    FROM analytics.cart_checkout_session_spine
+review_by: 2026-07-05

@@ -270,6 +270,7 @@ can override one metric without forking the catalog. Adding to the
 | Run the governance suite | `.venv/bin/python -m pytest` | Before every PR. |
 | Run the scrub gate | `python3 scripts/scrub_check.py` | Before every commit — also runs inside `pytest`. |
 | Scan commit messages and authors | `python3 scripts/scrub_check.py --commits origin/main..HEAD` | After committing, before every push. CI repeats it on pull requests. |
+| Check the claims and list the expired ones | `.venv/bin/python scripts/validate_claims.py` | When you touch `knowledge/`, a guardrail, a coverage entry or a glossary term. It also runs inside `pytest`, which does not print the expired ones. |
 | Run every functional skill offline | `.venv/bin/python scripts/demo_skills.py` | Before every PR that touches a skill script. |
 | Regenerate fixtures after a spec change | `python3 scripts/generate_fixtures.py` | When you change the funnel spec's stage ladder, terminal branches, or dimension values in a way the generator needs to reflect. |
 | Schedule the funnel monitor | wire `funnel-pulse` via whatever scheduler you already use, leaving `--today` unset | Weekly sustained-health check, once you have a real warehouse. The skill does not self-schedule. |

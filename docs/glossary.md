@@ -74,6 +74,7 @@ apology, no workaround that violates the same rule, no artifact written.
 | **Job labels** | `source`, `invocation_id` and, for a governed metric, `metric_name` on every BigQuery job (`_shared/job_labels.py`). Set by client code, so they measure use and are not a control. Never an identity or a filter value. |
 | **Parameterized / bound params** | Filter values are passed as bound query parameters, never inlined into SQL — asserted by `tests/test_query_metric_governance.py`. |
 | **Access-path hook** | The `PreToolUse` (Claude Code) / `beforeShellExecution` (Cursor) hook that denies every warehouse access route except the plugin's vetted scripts. A blocklist over the Bash command text, not a sandbox. |
+| **Claim** | One fact about the warehouse or the domain with its evidence, in `knowledge/claims/<area>/<id>.yaml`. The file is never packaged with the plugin. It is `recorded`, then `checked`, then `shipped`, `withdrawn` or `expired`, and reaches users only as a guardrail, coverage entry or glossary term. See [`knowledge/README.md`](../knowledge/README.md). |
 | **Scrub gate** | `scripts/scrub_check.py` — the check that keeps the private repository this template was derived from, and its identifiers, out of the codebase and its commit messages: a closed list of deny tokens, shape rules that name nothing, and an optional local list (`KATTFOT_SCRUB_EXTRA`). Runs as part of `pytest`. |
 
 ### Error sentinels (the consumer-API contract)
@@ -257,6 +258,7 @@ sliced/filtered by `channel`, `payment_method`, `market`, `category`,
 | `demo.py` | The compose chain, end to end, offline: query → artifact → chart → PDF. |
 | `demo_skills.py` | All nineteen functional skills, offline, as a gate — fails if any cannot run with no credentials. |
 | `scrub_check.py` | The deny-token gate. |
+| `validate_claims.py` | The check on `knowledge/claims/`: schema, states, links in both directions, content, expiry (flag only). |
 
 ---
 
