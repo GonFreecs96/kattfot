@@ -149,9 +149,9 @@ Order Confirmed → Shipped → Delivered → Return Window Complete
 
 ---
 
-## Skills (21)
+## Skills (22)
 
-Invoke as `kattfot:<skill>`. Eighteen are functional; three are documented
+Invoke as `kattfot:<skill>`. Nineteen are functional; three are documented
 outlines. See [`skill-cheatsheet.md`](skill-cheatsheet.md) for every flag and
 a worked example.
 
@@ -188,6 +188,7 @@ a worked example.
 |---|---|
 | **`reconcile`** | Explains **why** a governed number differs from an external one, by re-running under one tweaked convention at a time. |
 | **`verify`** | **Offline** drift check on a `query-metric` artifact's manifest. Does not re-check the value. |
+| **`usage`** | Usage report over audit logs and an optional job-log export: users, runs by skill and lane, refusals by rule, cannot-answer rate. Pure file reads. |
 
 ### Visualization, output & publishing
 
@@ -254,7 +255,7 @@ sliced/filtered by `channel`, `payment_method`, `market`, `category`,
 |---|---|
 | `generate_fixtures.py` | The deterministic fixture generator — seeded, so the same arguments produce byte-identical CSVs. |
 | `demo.py` | The compose chain, end to end, offline: query → artifact → chart → PDF. |
-| `demo_skills.py` | All eighteen functional skills, offline, as a gate — fails if any cannot run with no credentials. |
+| `demo_skills.py` | All nineteen functional skills, offline, as a gate — fails if any cannot run with no credentials. |
 | `scrub_check.py` | The deny-token gate. |
 
 ---
@@ -264,7 +265,7 @@ sliced/filtered by `channel`, `payment_method`, `market`, `category`,
 | Path | What's there |
 |---|---|
 | `outputs/` | All generated artifacts — git-ignored, reproducible. `outputs/kattfot/{date}-{slug}.md` are `query-metric` outputs; `charts/` holds SVG/PNG/HTML + spec JSON; `audit-log.jsonl` is the trace log. |
-| `data/kattfot/sample/` | The two committed fixture CSVs (`cart_checkout_funnel_weekly.csv`, `cart_checkout_session_spine.csv`) plus `FIXTURES.md` (seed, observation instant, trim). |
+| `data/kattfot/sample/` | The two committed fixture CSVs (`cart_checkout_funnel_weekly.csv`, `cart_checkout_session_spine.csv`), the `usage/` logs `kattfot:usage` reads, and `FIXTURES.md` (seed, observation instant, trim). |
 | `tests/` | Governance tests + catalog linter, run by `pytest`. |
 
 ---

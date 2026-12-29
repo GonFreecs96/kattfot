@@ -18,6 +18,13 @@ Rows written:
 
 - `cart_checkout_funnel_weekly.csv` — 7,805 rows
 - `cart_checkout_session_spine.csv` — 22,465 rows
+- `usage/audit-log.jsonl` — 21 rows
+- `usage/job-log.csv` — 18 rows
+
+The two `usage/` files are what `kattfot:usage` reads: made-up runs by
+placeholder analysts, listed one by one in `USAGE_RUNS`. A real fixture
+read has no user and starts no warehouse job; these have both, so the
+report has something to count.
 
 ## Reading these at the right instant
 

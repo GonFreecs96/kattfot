@@ -9,6 +9,10 @@ are no git tags yet.
 Branch `tier-0-research-pass`, then `scrub-gate-shapes`.
 
 ### Added
+- `kattfot:usage`, the nineteenth functional skill: a usage report over audit logs and
+  an optional warehouse job-log export (users, runs by skill and lane, refusals by rule,
+  cannot-answer rate, explorations promoted, runs without an `invocation_id`), with a
+  seeded fixture under `data/kattfot/sample/usage/`.
 - Every BigQuery job, the `setup` probe included, is labelled `source`,
   `invocation_id` and, for a governed metric, `metric_name` (`_shared/job_labels.py`),
   in place of the one static `kattfot-spine-skill` label. `KATTFOT_SCRIPT_NAME` marks

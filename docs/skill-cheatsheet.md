@@ -751,6 +751,29 @@ pretending to be a receipt. A tamper/drift finding (exit 1) always outranks
 a co-occurring cannot-verify finding (exit 2). Still does not verify
 funnel/spine outputs (no manifest yet). Read-only.
 
+## `usage` — who uses this, and what could it not answer?
+
+**Purpose:** count runs, users, lanes and refusals from the audit logs, plus an
+optional warehouse job-log export. **No warehouse access.**
+
+**Helper**
+```bash
+python3 plugins/kattfot/skills/usage/scripts/usage_report.py \
+  <audit-log.jsonl> [<audit-log.jsonl> ...] \
+  [--job-log export.csv] [--include-scripts] [--format json|markdown]
+```
+
+**Reports:** distinct users, runs by skill, share of runs by lane, refusals by rule,
+the cannot-answer rate (refused or empty), explorations promoted to a draft, and runs
+without an `invocation_id` (an old version). With `--job-log`, a CSV with the columns
+`source`, `invocation_id` and `metric_name`, also jobs by source and by metric.
+
+**Gotchas:** labels and log lines are set by client code, so this measures use and is
+**not a control**. Developer-script runs (`KATTFOT_SCRIPT_NAME`, or any script outside
+a skill) are left out and counted apart; both demo scripts count as such. Refusal
+lines carry no user. A log holding fixture reads gets the FIXTURE DATA watermark.
+Exit 1 = a missing file or label column. Try it on `data/kattfot/sample/usage/`.
+
 ---
 
 # Visualization, output & publishing
@@ -1014,4 +1037,5 @@ funnel-pulse ──→ funnel-dropoff ──→ stage-timing ──→ segment-c
 
 reconcile   # any governed metric, against an external value, on demand
 verify      # any query-metric OR kattfot:explore artifact, offline, at any time
+usage       # any audit logs, offline, at any time
 ```

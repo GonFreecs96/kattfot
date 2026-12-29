@@ -59,21 +59,22 @@ def test_the_gate_covers_every_skill_that_exists_on_disk():
     )
 
 
-def test_there_are_exactly_eighteen_functional_skills():
+def test_there_are_exactly_nineteen_functional_skills():
     """The number this repo commits to. If it changes, the README, the plugin
     description, and this gate all need to change together — so make that a decision
-    rather than a drift. (It last changed deliberately: the exploratory-lane pass
+    rather than a drift. (It last changed deliberately: usage telemetry added `usage`,
+    18 -> 19; before that the exploratory-lane pass
     added `explore` and `promote`, 16 -> 18; before that the 2026-08 research pass
     promoted funnel-nowcast from outline to functional, 15 -> 16.)
 
-    Eighteen is the count of *functional* skills specifically — the ones with a real
+    Nineteen is the count of *functional* skills specifically — the ones with a real
     helper the gate runs end to end. It is not the count of skill directories on
     disk: three more ship as honest outlines (see `OUTLINE_ONLY_SKILLS`), so
-    `plugins/kattfot/skills/*/SKILL.md` currently totals twenty-one. Both numbers
+    `plugins/kattfot/skills/*/SKILL.md` currently totals twenty-two. Both numbers
     are correct at once; they are counting different things.
     """
-    assert len(demo_skills.SKILL_ORDER) == 18
-    assert len(demo_skills.STEPS) == 18
+    assert len(demo_skills.SKILL_ORDER) == 19
+    assert len(demo_skills.STEPS) == 19
     assert set(demo_skills.STEPS) == set(demo_skills.SKILL_ORDER)
     assert len(demo_skills.OUTLINE_ONLY_SKILLS) == 3
 

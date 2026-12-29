@@ -6,7 +6,7 @@ proprietary content, so contributions here fall into two very different
 categories:
 
 1. **Improving the template itself** — the governance engine, the hooks, the
-   eighteen functional skills, the docs, the test suite.
+   nineteen functional skills, the docs, the test suite.
 2. **Forking it for your own domain** — swapping the `checkout` module for
    your own business, which is a local exercise on your fork and does not
    come back here. See [`docs/adding-a-module.md`](docs/adding-a-module.md)
@@ -55,9 +55,9 @@ plugins/kattfot/                         # the shipped plugin
 scripts/                               # repo tooling — NOT part of the shipped plugin
   generate_fixtures.py                 #   the deterministic fixture generator
   demo.py                              #   the compose chain, end to end, offline
-  demo_skills.py                       #   all eighteen functional skills, offline, as a gate
+  demo_skills.py                       #   all nineteen functional skills, offline, as a gate
   scrub_check.py                       #   the deny-token gate
-data/kattfot/sample/                     # the two committed fixture CSVs + FIXTURES.md
+data/kattfot/sample/                     # the two committed fixture CSVs, usage/ logs + FIXTURES.md
 tests/                                 # governance tests + catalog linter (run by pytest)
 docs/                                  # this documentation suite
 outputs/                               # generated artifacts — git-ignored (reproducible)

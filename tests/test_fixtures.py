@@ -106,7 +106,7 @@ def test_a_different_seed_produces_different_data(tmp_path):
 
 
 def test_committed_csvs_match_a_fresh_run_of_the_committed_generator(tmp_path):
-    """BOTH committed fixtures must be reproducible from the committed generator with
+    """Every committed fixture must be reproducible from the committed generator with
     its default arguments. If they drift apart, the CSVs become unexplained artifacts
     nobody can regenerate or review — and for the spine, whose default emit is
     trimmed, that includes the trim width."""
@@ -117,6 +117,8 @@ def test_committed_csvs_match_a_fresh_run_of_the_committed_generator(tmp_path):
     for name, committed in (
         ("cart_checkout_funnel_weekly.csv", WEEKLY_CSV),
         ("cart_checkout_session_spine.csv", SPINE_CSV),
+        *((f"usage/{f}", FIXTURE_DIR / "usage" / f)
+          for f in ("audit-log.jsonl", "audit-log.jsonl.head", "job-log.csv")),
     ):
         assert (tmp_path / name).read_bytes() == committed.read_bytes(), (
             f"committed {name} does not match a default run of the committed "
