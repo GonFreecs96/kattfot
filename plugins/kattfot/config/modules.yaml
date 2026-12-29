@@ -31,13 +31,12 @@
 #      therefore list NO skills: promising a skill on a spine with no data is the
 #      exact false promise rule 3 exists to prevent.
 #
-# IMPORTANT: `skills:` / `excluded:` are documentation plus a lint target, NOT a
-# runtime permission gate. resolve_spine() returns the spine's dict as-is and
-# spec_path() reads only `cfg["spec"]`. A caller who passes
-# `--module browse --spine session` to a skill this file marks excluded will run
-# it, then fail downstream — on a missing spec key, or (as with browse) on a view
-# that does not exist. That is intended: a clear error on a real gap beats a
-# silent wrong answer.
+# IMPORTANT: `status:` is checked at run time; `skills:` / `excluded:` are not. A
+# spine-backed skill refuses a spine that is not `live` (SPINE-NOT-LIVE, exit 5)
+# before it builds any SQL, so `--module browse` gets a refusal and not a
+# missing-table error. `skills:` / `excluded:` are documentation plus a lint target,
+# NOT a permission gate: on a live spine an excluded skill still runs, and fails on
+# whatever the spec does not declare.
 #
 # ---------------------------------------------------------------------------
 # The `handoff` edge

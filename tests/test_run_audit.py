@@ -71,7 +71,7 @@ def test_each_lane_records_its_outcome(log, monkeypatch, capsys):
     (funnel_dropoff.main, ["--group-by", "customer_email"], 5, "R6"),
     (funnel_dropoff.main, ["--module", "nowhere"], 5, "SPINE-UNREGISTERED"),
     (stage_timing.main, ["--transitions", "cart_to_moon"], 5, "SPINE-UNREGISTERED"),
-    (funnel_nowcast.main, ["--module", "browse"], 5, "SPINE-UNSUPPORTED"),
+    (funnel_nowcast.main, ["--module", "browse"], 5, "SPINE-NOT-LIVE"),
     (funnel_nowcast.main, ["--stage", "cart"], 5, "NOWCAST-STAGE"),
     (kattfot_explore.main, ["--question", "q", "--sql", "SELECT a FROM b.c"], 5,
      "EXPLORE-SURFACE"),
@@ -84,6 +84,13 @@ def test_a_refusal_records_the_rule_and_not_the_request(
     assert (rec["outcome"], rec["refusal_rule"]) == ("refused", rule)
     assert rec["user_email"] is None
     assert "customer_email" not in log.read_text() and "shoe_size" not in log.read_text()
+
+
+def test_a_spec_without_the_needed_block_is_refused(log, monkeypatch, capsys):
+    spec = ROOT / "plugins" / "kattfot" / "config" / "browse-funnel-spec.yaml"
+    monkeypatch.setenv("KATTFOT_FUNNEL_SPEC", str(spec))
+    run(funnel_nowcast.main, [], monkeypatch, 5)
+    assert lines(log)[0]["refusal_rule"] == "SPINE-UNSUPPORTED"
 
 
 @pytest.mark.parametrize("main,args,code", [

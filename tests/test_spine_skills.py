@@ -758,13 +758,16 @@ def test_every_skill_reports_the_illustrative_maturity_basis(monkeypatch, capsys
     assert out["maturity"].get("calibrated_at") is None
 
 
-def test_a_declared_spine_fails_on_its_missing_view_rather_than_faking_it(monkeypatch):
-    """The registry marks `browse/session` as declared and lists no skills against it.
-    `skills:` is documentation plus a lint target, not a runtime gate — so a caller
-    who asks anyway gets a clean error about the missing table, which is the intended
-    behaviour: a clear failure on a real gap beats a silent wrong answer."""
-    monkeypatch.setattr(sys, "argv", ["funnel_dropoff", "--module", "browse", "--today", TODAY])
+@pytest.mark.parametrize("module,extra", SKILL_CASES, ids=SKILL_IDS)
+def test_a_declared_spine_is_refused_before_any_query(monkeypatch, capsys, module, extra):
+    """`browse/session` is registered with nothing provisioned behind it, so every
+    spine skill refuses it by status and never reaches the engine."""
+    def boom(*args, **kwargs):
+        raise AssertionError("a declared spine must not reach the engine")
+
+    monkeypatch.setattr(adapters, "get_adapter", boom)
+    monkeypatch.setattr(sys, "argv", ["skill", "--module", "browse", "--today", TODAY] + extra)
     with pytest.raises(SystemExit) as exc:
-        funnel_dropoff.main()
-    assert exc.value.code != 0
-    assert "browse_session_spine" in str(exc.value)
+        module.main()
+    assert (exc.value.code, exc.value.rule) == (5, "SPINE-NOT-LIVE")
+    assert "not live" in capsys.readouterr().err
