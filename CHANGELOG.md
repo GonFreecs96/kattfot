@@ -9,6 +9,10 @@ are no git tags yet.
 Branch `tier-0-research-pass`, then `scrub-gate-shapes`.
 
 ### Added
+- Every BigQuery job, the `setup` probe included, is labelled `source`,
+  `invocation_id` and, for a governed metric, `metric_name` (`_shared/job_labels.py`),
+  in place of the one static `kattfot-spine-skill` label. `KATTFOT_SCRIPT_NAME` marks
+  developer scripts; both demo scripts set it.
 - Scrub gate: shape rules that name nothing (`ticket-key`, `record-id`, `issue-ref`,
   `email`, `owner-placeholder`); an optional local list of regexes, loaded from the
   file `KATTFOT_SCRUB_EXTRA` names, whose hits print an index and never the pattern;

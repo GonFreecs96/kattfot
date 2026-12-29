@@ -470,6 +470,7 @@ def main() -> int:
     # Belt and braces: the whole point of the demo is that it works with no cloud
     # account, so pin the engine rather than inheriting a stray KATTFOT_ENGINE.
     os.environ.setdefault("KATTFOT_ENGINE", "sqlite")
+    os.environ.setdefault("KATTFOT_SCRIPT_NAME", "demo")  # a demo run is not use
 
     all_outputs: dict = {}
     if args.funnel and not args.all:

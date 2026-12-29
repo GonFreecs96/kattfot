@@ -192,6 +192,7 @@ class SqliteAdapter(Adapter):
         params: dict,
         *,
         max_bytes_billed: int | None = None,
+        metric_name: str | None = None,
     ) -> list[dict]:
         """Translate the canonical SQL, run it, return plain dicts.
 

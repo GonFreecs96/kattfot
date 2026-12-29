@@ -701,7 +701,7 @@ def run_query_adapter(
     bound.update(params)
 
     adapter = adapters_lib.get_adapter(engine)
-    return adapter.run_query(project, sql, bound)
+    return adapter.run_query(project, sql, bound, metric_name=metric["name"])
 
 
 def run_query_mock(
