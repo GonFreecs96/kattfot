@@ -16,6 +16,7 @@ import datetime as dt
 import sys
 
 from ..identity import assert_user_identity
+from ..job_labels import job_labels
 from .base import (
     CAP_DATE_TYPE,
     CAP_DRY_RUN,
@@ -25,8 +26,6 @@ from .base import (
     Adapter,
     normalize_groups,
 )
-
-JOB_LABEL = "kattfot-spine-skill"
 
 
 class BigQueryAdapter(Adapter):
@@ -84,11 +83,12 @@ class BigQueryAdapter(Adapter):
         params: dict,
         *,
         max_bytes_billed: int | None = None,
+        metric_name: str | None = None,
     ) -> list[dict]:
         bigquery, client = self._client_and_module(project)
         job_config = bigquery.QueryJobConfig(
             query_parameters=[self._scalar(bigquery, n, v) for n, v in params.items()],
-            labels={"source": JOB_LABEL},
+            labels=job_labels(metric_name),
         )
         if max_bytes_billed is not None:
             # A hard scan cap, enforced by BigQuery itself: a query that would
@@ -118,7 +118,7 @@ class BigQueryAdapter(Adapter):
         bigquery, client = self._client_and_module(project)
         job_config = bigquery.QueryJobConfig(
             query_parameters=[self._scalar(bigquery, n, v) for n, v in params.items()],
-            labels={"source": JOB_LABEL},
+            labels=job_labels(),
             dry_run=True,
             use_query_cache=False,
         )

@@ -117,13 +117,15 @@ def probe_bigquery(project=DEFAULT_PROJECT):
                   "export KATTFOT_BIGQUERY_PROJECT=<your-gcp-project> (or pass --project)")
     try:
         from _shared.identity import assert_user_identity
+        from _shared.job_labels import job_labels
         from google.cloud import bigquery
     except ImportError as e:
         return _r("probe", FAIL, f"Cannot import deps for probe: {e}")
     assert_user_identity()  # exits 2/4 if somehow misauthenticated
     try:
         client = bigquery.Client(project=project)
-        rows = list(client.query("SELECT 1 AS ok").result())
+        config = bigquery.QueryJobConfig(labels=job_labels())
+        rows = list(client.query("SELECT 1 AS ok", job_config=config).result())
         if rows and rows[0]["ok"] == 1:
             return _r("probe", OK, f"BigQuery reachable as you (project {project})")
         return _r("probe", FAIL, "SELECT 1 returned an unexpected result")

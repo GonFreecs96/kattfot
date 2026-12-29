@@ -63,7 +63,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from _shared import spine  # noqa: E402
+from _shared import run_audit, spine  # noqa: E402
 
 MARKER_OPEN = "# >>> stage_maturity >>>"
 MARKER_CLOSE = "# <<< stage_maturity <<<"
@@ -91,7 +91,8 @@ def settle_columns(spec: dict) -> tuple[str, dict[str, str]]:
         spine.refuse(
             f"the spec sourced from {spec.get('source_view', '?')} declares no "
             f"`transitions:`, so there is no open-anchor timestamp to measure "
-            f"settle time against."
+            f"settle time against.",
+            rule="SPINE-UNSUPPORTED",
         )
     anchor = transitions[0]["from"]
     cols: dict[str, str] = {}
@@ -337,6 +338,7 @@ def write_spec(path: Path, rendered: str) -> None:
 # ---------------------------------------------------------------------------
 
 
+@run_audit.audited(__file__, "spine")
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--module", default=None,
@@ -470,6 +472,10 @@ def main() -> None:
         "warnings": warnings,
     }
     out.update(spine.fixture_provenance(args.engine))
+    spine.audit_run(
+        out, dimensions=[], filters={},
+        empty=not any(m["events"] for m in results.values()),
+    )
     json.dump(out, sys.stdout, indent=2, default=str)
     sys.stdout.write("\n")
 

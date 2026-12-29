@@ -37,7 +37,7 @@ import guardrails as _guardrails  # noqa: E402
 # cache: two module identities would mean two caches. Importing it one way from
 # everywhere keeps it a single object.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from _shared import adapters  # noqa: E402
+from _shared import adapters, run_audit  # noqa: E402
 
 REFUSAL_EXIT = 5
 
@@ -85,7 +85,10 @@ def resolve_spine(module: str, spine: str | None, registry: dict | None = None) 
     modules = registry.get("modules") or {}
     mod = modules.get(module)
     if mod is None:
-        refuse(f"Unknown module '{module}'. Known: {', '.join(sorted(modules))}")
+        refuse(
+            f"Unknown module '{module}'. Known: {', '.join(sorted(modules))}",
+            rule="SPINE-UNREGISTERED",
+        )
     spines = mod.get("spines") or {}
     if spine is None:
         spine = next((k for k, v in spines.items() if v.get("default")), None)
@@ -95,7 +98,8 @@ def resolve_spine(module: str, spine: str | None, registry: dict | None = None) 
     if cfg is None:
         refuse(
             f"Unknown spine '{spine}' for module '{module}'. "
-            f"Known: {', '.join(sorted(spines))}"
+            f"Known: {', '.join(sorted(spines))}",
+            rule="SPINE-UNREGISTERED",
         )
     return cfg
 
@@ -147,10 +151,14 @@ def load_spec(module: str | None = None, spine: str | None = None) -> dict:
 # Governance
 # ---------------------------------------------------------------------------
 
-def refuse(message: str) -> None:
-    """Emit a doctrine-style refusal and exit. No workaround proposed."""
+def refuse(message: str, *, rule: str | None = None) -> None:
+    """Emit a doctrine-style refusal and exit. No workaround proposed.
+
+    Pass `rule` when the request asks for something governance does not offer: the
+    audit line then says `refused` and names it. Without one the exit is the same but
+    is logged as an `error`: malformed input, or a spec that contradicts itself."""
     sys.stderr.write(message.rstrip() + "\n")
-    sys.exit(REFUSAL_EXIT)
+    raise run_audit.Refusal(REFUSAL_EXIT, message, rule)
 
 
 def validate_dimension(spec: dict, dim: str | None) -> None:
@@ -159,13 +167,15 @@ def validate_dimension(spec: dict, dim: str | None) -> None:
     if is_pii_column(dim):
         refuse(
             f"R6: dimension '{dim}' is personal PII ({pii_reason(dim)}) and is "
-            f"refused by design. No override."
+            f"refused by design. No override.",
+            rule="R6",
         )
     allowed = spec.get("allowed_dimensions") or []
     if dim not in allowed:
         refuse(
             f"R2: dimension '{dim}' isn't in the allow-list. "
-            f"Allowed: {', '.join(allowed)}."
+            f"Allowed: {', '.join(allowed)}.",
+            rule="R2",
         )
 
 
@@ -175,12 +185,14 @@ def validate_filters(spec: dict, filters: dict) -> None:
         if is_pii_column(col):
             refuse(
                 f"R6: filter on '{col}' is personal PII ({pii_reason(col)}) and "
-                f"is refused by design. No override."
+                f"is refused by design. No override.",
+                rule="R6",
             )
         if col not in allowed:
             refuse(
                 f"R3: filter on '{col}' isn't allowed. "
-                f"Allowed: {', '.join(allowed)}."
+                f"Allowed: {', '.join(allowed)}.",
+                rule="R3",
             )
 
 
@@ -256,6 +268,14 @@ def fixture_provenance(engine: str | None = None) -> dict:
     }
 
 
+def audit_run(out: dict, *, dimensions: list, filters: dict, empty: bool) -> None:
+    """The audit line for a completed spine read (see `_shared/run_audit.py`)."""
+    run_audit.write(
+        {**out, "dimensions": dimensions, "filters": filters},
+        outcome=run_audit.EMPTY if empty else run_audit.ANSWERED,
+    )
+
+
 def fixture_warning(engine: str | None = None) -> list:
     """The FIXTURE DATA warning line, or nothing on a warehouse engine."""
     adapter = active_adapter(engine)
@@ -318,14 +338,18 @@ def select_transitions(spec: dict, keys: list | None) -> list:
     if not by_key:
         refuse(
             f"the spec sourced from {spec.get('source_view', '?')} declares no "
-            f"`transitions:`, so it cannot serve stage timing."
+            f"`transitions:`, so it cannot serve stage timing.",
+            rule="SPINE-UNSUPPORTED",
         )
     if not keys:
         return list(spec["transitions"])
     out = []
     for k in keys:
         if k not in by_key:
-            refuse(f"Unknown transition '{k}'. Available: {', '.join(by_key)}.")
+            refuse(
+                f"Unknown transition '{k}'. Available: {', '.join(by_key)}.",
+                rule="SPINE-UNREGISTERED",
+            )
         out.append(by_key[k])
     return out
 

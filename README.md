@@ -230,7 +230,7 @@ That produces, in `outputs/kattfot/`:
 | `charts/<slug>.html` | The same spec rendered interactive (stdlib only, self-contained) |
 | `<date>-<metric>.pdf` | A portable stakeholder PDF with the chart inline |
 | `charts/<date>-checkout-funnel.*` | The eight-stage funnel, composed from eight governed metrics |
-| `audit-log.jsonl` | One append-only trace line per query |
+| `audit-log.jsonl` | One append-only trace line per run |
 
 Every one of those is watermarked **FIXTURE DATA** / **MOCK DATA**, because
 the numbers come from a seeded generator rather than a business. That
@@ -346,7 +346,9 @@ else's billing account.
 | `KATTFOT_SAMPLE_DIR` | the sqlite adapter, the CSV-stub oracle | Fixture CSVs (default `data/kattfot/sample/`). |
 | `KATTFOT_METRICS_DIR` | `query-metric` | Consumer-authored metric definitions, searched before the bundled catalog (default `context/kattfot/metrics/`). |
 | `KATTFOT_OUTPUTS_DIR` | `query-metric`, `export-report` | Where artifacts land (default `outputs/kattfot/`). |
-| `KATTFOT_AUDIT_LOG` | `query-metric` | Audit-log path. Disable with `KATTFOT_AUDIT_DISABLE=1`. |
+| `KATTFOT_AUDIT_LOG` | every skill that reads data, `promote` | Audit-log path. Disable with `KATTFOT_AUDIT_DISABLE=1`. |
+| `KATTFOT_SCRIPT_NAME` | `_shared/job_labels.py` | Marks a developer script: its warehouse jobs are labelled `kattfot-script-<name>`, not with the skill's name. |
+| `KATTFOT_INVOCATION_ID` | `_shared/job_labels.py` | Set for you, one per run. Export one (32 hex characters) to group several helper calls as one run. |
 | `KATTFOT_FUNNEL_SPEC` | `_shared/spine.py` | Override the resolved funnel-spec path outright (test/override hook). |
 | `KATTFOT_FUNNELS_CONFIG` | `visualize-metric` | Override the funnel-composition config path. |
 | `KATTFOT_COVERAGE_FILE` | `_shared/coverage.py`, `coverage`, `load-context` | Instrumentation coverage register path. |

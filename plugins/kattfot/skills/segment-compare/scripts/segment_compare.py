@@ -41,7 +41,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from _shared import spine  # noqa: E402
+from _shared import run_audit, spine  # noqa: E402
 
 
 def stage_sql(spec: dict, where: str, cutoffs: dict, params: dict, *, engine=None) -> str:
@@ -231,6 +231,7 @@ def compact_label(filters: dict, fallback: str) -> str:
     return ", ".join(f"{k}={v}" for k, v in filters.items()) if filters else fallback
 
 
+@run_audit.audited(__file__, "spine")
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     spine.add_common_args(ap)
@@ -372,6 +373,10 @@ def main() -> None:
         "warnings": warnings,
     }
     out.update(spine.fixture_provenance(args.engine))
+    spine.audit_run(
+        out, dimensions=[], filters={"shared": shared, "a": a_only, "b": b_only},
+        empty=not (A["started"] or B["started"]),
+    )
     json.dump(out, sys.stdout, indent=2, default=str)
     sys.stdout.write("\n")
 

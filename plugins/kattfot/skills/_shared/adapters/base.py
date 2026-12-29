@@ -91,12 +91,17 @@ class Adapter:
         params: dict,
         *,
         max_bytes_billed: int | None = None,
+        metric_name: str | None = None,
     ) -> list[dict]:
         """`max_bytes_billed` caps what one query may scan, where the engine
         can enforce that (BigQuery). Passed only by the exploratory lane —
         governed metrics have a fixed SQL shape and need no cap. Engines with
         no cost dimension (sqlite fixtures) accept and ignore it, keeping the
-        adapters drop-in interchangeable."""
+        adapters drop-in interchangeable.
+
+        `metric_name` labels the job when it runs a governed metric (see
+        `_shared/job_labels.py`). A fixture read is not a job, so sqlite ignores
+        that too."""
         raise NotImplementedError
 
     def dry_run(self, project: str, sql: str, params: dict) -> dict:

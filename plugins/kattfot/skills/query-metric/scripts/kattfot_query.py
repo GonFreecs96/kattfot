@@ -75,6 +75,7 @@ from _shared.exploration import EXPLORABLE_HINT  # noqa: E402
 from _shared import guardrails as guardrails_lib  # noqa: E402
 from _shared import manifest as manifest_lib  # noqa: E402
 from _shared import numfmt as numfmt_lib  # noqa: E402
+from _shared import run_audit  # noqa: E402
 from _shared import spine as spine_lib  # noqa: E402
 from _shared.identity import assert_user_identity  # noqa: E402,F401  (re-exported)
 from _shared.pii import is_pii_column, pii_reason  # noqa: E402
@@ -701,7 +702,7 @@ def run_query_adapter(
     bound.update(params)
 
     adapter = adapters_lib.get_adapter(engine)
-    return adapter.run_query(project, sql, bound)
+    return adapter.run_query(project, sql, bound, metric_name=metric["name"])
 
 
 def run_query_mock(
@@ -878,6 +879,11 @@ def build_audit_record(result: dict, user_email: str | None) -> dict:
     return {
         "generated_at": result.get("generated_at"),
         "agent": result.get("agent"),
+        "skill": result.get("skill"),
+        "lane": result.get("lane"),
+        "invocation_id": result.get("invocation_id"),
+        "outcome": result.get("outcome"),
+        "refusal_rule": result.get("refusal_rule"),
         "user_email": user_email,
         "metric": result.get("metric_name"),
         "accuracy_tier": result.get("accuracy_tier"),
@@ -933,6 +939,7 @@ def parse_filters(filter_args: list) -> dict:
     return out
 
 
+@run_audit.audited(__file__, "governed")
 def main():
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     p.add_argument("--metric", required=True, help="metric name (matches YAML 'name:')")
@@ -1080,16 +1087,9 @@ def main():
     # The user email is resolved only on the BigQuery path, where identity is
     # already asserted — a fixture read has no identity to record and forcing an
     # ADC lookup for one would be theatre.
-    if os.environ.get("KATTFOT_AUDIT_DISABLE") not in ("1", "true", "True"):
-        user_email = None
-        if mode == "bigquery":
-            try:
-                from _shared.identity import lookup_email
-
-                user_email, _ = lookup_email()
-            except Exception:
-                user_email = None
-        append_audit(build_audit_record(result, user_email))
+    run_audit.write(
+        result, outcome=run_audit.ANSWERED if rows else run_audit.EMPTY
+    )
 
     print(json.dumps(result, default=str, indent=2))
 

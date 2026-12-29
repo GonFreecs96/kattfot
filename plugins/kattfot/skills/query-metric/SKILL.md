@@ -389,11 +389,13 @@ a golden test. Anything outside it raises rather than being guessed at.
 
 ## Audit / trace log
 
-Every run appends one JSON line to `<KATTFOT_OUTPUTS_DIR>/audit-log.jsonl`: metric,
+Every run appends one JSON line to `<KATTFOT_OUTPUTS_DIR>/audit-log.jsonl`: skill,
+lane, invocation id, outcome, metric,
 tier, source mode, engine, whether it was fixture-backed, view, project, dimensions,
 filters, time range, row count, generated-at, the manifest, and — on the BigQuery path
 — the authenticated user's email. It is a **trace, not a copy**: row data is never
-logged. Writing is best-effort and append-only; an audit-log failure never blocks a
+logged. A refused run records the rule that fired and nothing about the request.
+Writing is best-effort and append-only; an audit-log failure never blocks a
 query.
 
 ## Hard rules

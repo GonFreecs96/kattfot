@@ -51,7 +51,9 @@ nothing. An auditor reconstructing "what did this person query" would want
 dry-run attempts too, but the audit record schema is built entirely around
 results, and this lane keeps one schema rather than growing a second for
 attempts; the BigQuery dry-run call itself is still a real, identity-
-asserted API call, so it is not unattributable, just not logged here.
+asserted API call, so it is not unattributable, just not logged here. A
+refused real run does get a line (`_shared/run_audit.py`); a refused dry run,
+like any other dry run, does not.
 
 Exit codes: 0 success (including a `--dry-run` cost preview, or its honest
 "no estimate" reply on sqlite); 5 governance refusal (statement / surface /
@@ -64,7 +66,6 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import json
-import os
 import re
 import sys
 from pathlib import Path
@@ -75,6 +76,7 @@ from _shared import adapters as adapters_lib  # noqa: E402
 from _shared import exploration as exploration_lib  # noqa: E402
 from _shared import guardrails as guardrails_lib  # noqa: E402
 from _shared import manifest as manifest_lib  # noqa: E402
+from _shared import run_audit  # noqa: E402
 from _shared import sqlguard  # noqa: E402
 from _shared.dialect import DialectError, translate_sql  # noqa: E402
 from _shared.pii import is_pii_column, pii_reason  # noqa: E402
@@ -102,7 +104,7 @@ T3_WARNING = (
 
 def refuse(message: str) -> None:
     sys.stderr.write(message.rstrip() + "\n")
-    sys.exit(REFUSAL_EXIT)
+    raise run_audit.Refusal(REFUSAL_EXIT, message)
 
 
 def refuse_dialect_error(e: DialectError) -> None:
@@ -303,6 +305,7 @@ def build_audit_record(result: dict, user_email: str | None) -> dict:
     return record
 
 
+@run_audit.audited(__file__, "exploratory")
 def main():
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     p.add_argument("--sql", default=None, help="the SELECT statement to run")
@@ -337,6 +340,8 @@ def main():
     )
     p.add_argument("--output-format", default="json", choices=["json"])
     args = p.parse_args()
+    if args.dry_run:
+        run_audit.suppress()
 
     if (args.sql is None) == (args.sql_file is None):
         raise SystemExit("ERROR: provide exactly one of --sql or --sql-file.")
@@ -468,16 +473,11 @@ def main():
         "result_sha": manifest_lib.result_sha(rows),
     }
 
-    if os.environ.get("KATTFOT_AUDIT_DISABLE") not in ("1", "true", "True"):
-        user_email = None
-        if mode == "bigquery":
-            try:
-                from _shared.identity import lookup_email
-
-                user_email, _ = lookup_email()
-            except Exception:
-                user_email = None
-        aq.append_audit(build_audit_record(result, user_email))
+    run_audit.write(
+        result,
+        outcome=run_audit.ANSWERED if rows else run_audit.EMPTY,
+        build=build_audit_record,
+    )
 
     print(json.dumps(result, default=str, indent=2))
 

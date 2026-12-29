@@ -513,7 +513,7 @@ def test_bigquery_dry_run_builds_a_dry_run_job_config_with_typed_params(monkeypa
     assert cfg.dry_run is True
     assert cfg.use_query_cache is False
     assert cfg.maximum_bytes_billed is None
-    assert cfg.labels == {"source": bqa.JOB_LABEL}
+    assert set(cfg.labels) == {"source", "invocation_id"}  # see test_job_labels.py
 
     by_name = {p.name: p for p in cfg.query_parameters}
     assert by_name["flag"].type_ == "BOOL"

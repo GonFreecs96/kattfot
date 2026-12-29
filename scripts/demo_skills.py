@@ -125,6 +125,7 @@ class Runner:
             self.env.pop(var, None)
         self.env.update({
             "KATTFOT_ENGINE": "sqlite",
+            "KATTFOT_SCRIPT_NAME": "demo-skills",  # a demo run is not use
             "KATTFOT_OUTPUTS_DIR": str(outputs),
             "HOME": str(home),
             "MPLCONFIGDIR": str(home / "mpl"),
