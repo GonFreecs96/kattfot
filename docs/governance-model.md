@@ -555,8 +555,8 @@ that entry's id. The entry records the claim's id in return.
 `scripts/validate_claims.py`, which runs inside `pytest`, checks the schema, the state
 changes, that the subject exists, and that each link resolves from both ends. It refuses
 a claim that holds row keys, contact details, an R6 column name or commentary on a
-person. It also fails if anything under `plugins/` reads, links to or packages
-`knowledge/`. [`knowledge/README.md`](../knowledge/README.md) has the schema.
+person, and evidence whose query would return rows. It also fails if anything under
+`plugins/` names `knowledge/` as a path, links to it or packages it. [`knowledge/README.md`](../knowledge/README.md) has the schema.
 
 **What this guarantees.** An unchecked fact cannot be marked as shipped: `shipped` is
 reachable only from `checked`, and `checked` needs a stated result and its fingerprint.
@@ -573,6 +573,13 @@ withdrawn later fails the check until its entry is changed too.
   gives a fact a route in; it does not close the others.
 - **The content checks are lexical.** They know shapes and a short word list. A person's
   bare name passes, as does a row pasted without its key.
+- **The query check is lexical and strict.** It knows the row keys by name and allows a
+  key only inside a count, or carried out of a subquery under its own name. It does not
+  judge how fine a grouping is, so grouping by a timestamp passes and comes close to
+  listing rows.
+- **The plugin-boundary check is lexical.** It finds `knowledge` written as part of a
+  path or alone in quotes. A path built from pieces, or a bare `ls knowledge`, passes. So
+  does a manifest path to a folder above it, unless it is a plugin's `source`.
 - **History is what the file says.** A rewritten `history` shows in the diff and nowhere
   else.
 

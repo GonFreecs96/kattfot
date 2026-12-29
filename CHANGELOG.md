@@ -90,6 +90,14 @@ Branch `tier-0-research-pass`, then `scrub-gate-shapes`.
   error now blocks the Bash call instead of counting as no decision.
 
 ### Fixed
+- `scripts/validate_claims.py` let through a plugin path ending in `knowledge` with no
+  slash after it, a query returning row keys through a function or brackets or with no
+  aggregate at all, a receipt git does not track, a repeated YAML key, and a repeated
+  guardrail or coverage id that hid the first entry's `claim:`. All are refused now.
+- It exits 2, not 1 with a traceback, when a register, the marketplace file or a glossary
+  file cannot be read.
+- It no longer reads "U.S.", "e.g." or "vs." as the end of a sentence, or
+  `COUNT(DISTINCT order_id) AS order_id` as returning rows.
 - `docs/reference/research-review.md` §5 no longer attributes CI-validated metric SQL
   to Zhong et al. (a text-to-SQL evaluation methodology) — the same correction §6
   already carried. Closes HANDOFF item 5.
