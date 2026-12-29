@@ -72,7 +72,7 @@ apology, no workaround that violates the same rule, no artifact written.
 | **Audit / trace log** | `outputs/kattfot/audit-log.jsonl` — one append-only JSON line per run (metric, tier, engine, dims, filters, window, row count, the manifest, the acting **agent**, and — on the BigQuery path — the authenticated user's email, the PROV delegation pair). Row data is never logged. Each line is folded into a **hash chain** with a committed-head sidecar (`_shared/audit_chain.py`); `kattfot:verify --audit-log` replays it to detect any edit, reorder, insertion, or truncation. |
 | **Parameterized / bound params** | Filter values are passed as bound query parameters, never inlined into SQL — asserted by `tests/test_query_metric_governance.py`. |
 | **Access-path hook** | The `PreToolUse` (Claude Code) / `beforeShellExecution` (Cursor) hook that denies every warehouse access route except the plugin's vetted scripts. A blocklist over the Bash command text, not a sandbox. |
-| **Scrub gate** | `scripts/scrub_check.py` — the deny-token check that keeps the private repository this template was derived from, and its identifiers, out of the codebase. Runs as part of `pytest`. |
+| **Scrub gate** | `scripts/scrub_check.py` — the check that keeps the private repository this template was derived from, and its identifiers, out of the codebase and its commit messages: a closed list of deny tokens, shape rules that name nothing, and an optional local list (`KATTFOT_SCRUB_EXTRA`). Runs as part of `pytest`. |
 
 ### Error sentinels (the consumer-API contract)
 

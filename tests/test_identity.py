@@ -56,7 +56,7 @@ def test_missing_adc_exits_2(tmp_path, monkeypatch):
 
 
 def test_service_account_refused(adc):
-    adc({"type": "service_account", "client_email": "svc@proj.iam.gserviceaccount.com"})
+    adc({"type": "service_account", "client_email": "svc@example.com"})
     assert _exit_code(identity.assert_user_identity) == 4
 
 

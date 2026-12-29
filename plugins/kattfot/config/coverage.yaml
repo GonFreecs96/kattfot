@@ -100,7 +100,7 @@ coverage:
       population, and it skews toward the segments that self-serve. Use it to
       rank drivers WITHIN the portal cohort; do not present it as the reason mix
       for all returns. Widening it needs the support tool to write the same
-      enum — owner: support-platform, tracked as FUL-208.
+      enum — owner: support-eng, tracked as FUL-208.
     blocker_ref: FUL-208
     owner: fulfilment-eng
     verified: 2026-08-17
@@ -171,10 +171,10 @@ coverage:
       Beware the plausible-looking substitute: `terminal_branch = '2 Checkout
       Started, No Payment'` is the SHAPE of abandonment, not a reason for it, and
       reporting it as one is how a stalled payment form gets read as price
-      sensitivity. Needs a client-side event from web-platform (CHK-377) before
+      sensitivity. Needs a client-side event from web-eng (CHK-377) before
       any of it is measurable.
     blocker_ref: CHK-377
-    owner: web-platform
+    owner: web-eng
     verified: 2026-08-17
 
   - id: browse_to_cart_handoff
@@ -203,7 +203,7 @@ coverage:
       sessionized (PLAT-112) before the number can be measured rather than
       asserted.
     blocker_ref: PLAT-112
-    owner: data-platform
+    owner: data-eng
     verified: 2026-08-17
 
   - id: promo_code_attribution
@@ -239,13 +239,13 @@ coverage:
     fields: [search_term]
     streams: []
     blocker: >-
-      Declined by web-platform and the privacy reviewer, not deferred: raw search
+      Declined by web-eng and the privacy reviewer, not deferred: raw search
       strings are free-text a shopper typed and are treated as potentially
       identifying, so they are not landed in the warehouse at all. The vendor
       search console keeps aggregate term reports and that is the sanctioned
       route. Recorded here so the ask stops re-routing to analytics once a
       quarter — the answer is not "not yet", it is "not here".
-    owner: web-platform
+    owner: web-eng
     verified: 2026-08-17
 
   # --- flag_gated ---------------------------------------------------------

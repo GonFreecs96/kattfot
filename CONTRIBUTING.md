@@ -18,10 +18,11 @@ below, but you are not bound by [What stays out of a PR](#what-stays-out-of-a-pr
 
 > **Before anything else: run the scrub gate.** `kattfot` was scrubbed out of a
 > private internal repository before it was made public. `python3
-> scripts/scrub_check.py` — a fixed, 40-token deny-list (the private repo's
+> scripts/scrub_check.py` — a closed deny-list of names (the private repo's
 > own name, carrier/partner names, internal warehouse identifiers,
-> issue-tracker project keys, contact addresses) — is the **only** thing
-> standing between a contribution and one of those tokens re-entering this
+> issue-tracker project keys, contact addresses) plus rules for what an
+> internal identifier looks like — is the **only** automatic thing
+> standing between a contribution and one of those re-entering this
 > public repo. CI runs it (`.github/workflows/tests.yml`: `pytest`, the scrub
 > gate and the offline demo, on Python 3.9 and 3.12, on every push and pull
 > request), and the gate is also wired into `pytest` (see
@@ -87,7 +88,12 @@ python3 scripts/scrub_check.py    # the deny-token gate
 .venv/bin/python scripts/demo_skills.py   # every functional skill, offline
 ```
 
-All three should be green before you open a PR.
+All three should be green before you open a PR. Once you have committed, and
+before you push, scan the commits too:
+
+```bash
+python3 scripts/scrub_check.py --commits origin/main..HEAD
+```
 
 `pytest` enforces, among other things:
 
@@ -117,12 +123,42 @@ All three should be green before you open a PR.
   runs `scripts/scrub_check.py` as a test, so a leak fails `pytest`, not just
   a separate CI step you might skip.
 
-`scripts/scrub_check.py` walks every git-tracked file for a fixed list of
-deny-tokens (the private repo this template was derived from, carrier/partner
-names, internal warehouse identifiers, issue-tracker project keys, and
-contact addresses) and exits non-zero on any hit. **Every contribution —
-prose, code, comments, examples — must keep this clean.** If you are porting
-language from somewhere else, run the gate before you commit, not after.
+### The scrub gate's rules
+
+`scripts/scrub_check.py` reads every git-tracked text file, and every file's
+name, and exits non-zero on any hit. **Every contribution — prose, code, comments, examples, commit messages —
+must keep this clean.** If you are porting language from somewhere else, run the
+gate before you commit, not after.
+
+- **Deny tokens.** The names this template was scrubbed of. The list is closed:
+  the script is public, so a new private name added to it would be published by
+  the edit. New names go in the local list below.
+- **Shapes.** These name nothing, so they can be public:
+
+  | Rule | Fires on | Passes |
+  |---|---|---|
+  | `ticket-key` | two to ten capitals or digits starting with a letter, a hyphen, digits | the standards, hash and fictional tracker prefixes in `TICKET_ALLOW` |
+  | `record-id` | one capital, a hyphen, one to three digits | `R1`–`R6`, `T1`–`T3` (no hyphen) |
+  | `issue-ref` | `#` and three or more digits | a link to one of this repo's own pull requests, or `GonFreecs96/kattfot#N`; an HTML numeric entity; a quoted six-digit colour |
+  | `email` | any other address | `example.com`, noreply domains, a `noreply@` mailbox |
+  | `owner-placeholder` | an `owner:` / `smes:` value in markdown frontmatter or YAML that is not a role | `<area>-owner`, `<area>-pm`, `<area>-eng`, `NEEDS-OWNER` |
+
+  When a shape fires on something innocent, reword it. Extending `TICKET_ALLOW`
+  is the last resort, and the PR description gives the reason.
+- **The local list, optional.** If you hold private names this repo must never
+  contain, put one regex per line in a file **outside any repo** and point
+  `KATTFOT_SCRUB_EXTRA` at it. Patterns are compiled as written, so carry your
+  own flags (`(?i:...)`). A hit prints `path:line:<local #N>`, where N is the
+  line in your file, and never the pattern; a file whose path would give the match away shows as
+  `<tracked file #N>`, its place in `git ls-files`. If the variable is set and the file
+  is missing, empty or holds an invalid regex, the gate exits 2: it does not
+  quietly pass without it. CI has no local list, so say in the PR description
+  whether you ran one.
+
+`--commits <range>` applies the same rules to each commit's subject, body,
+author and committer. CI runs it on pull requests, so **commit with a noreply
+address** (GitHub gives every account one): an address already pushed is public,
+and rewording the commit afterwards does not take it back.
 
 ## The access-path hook
 
@@ -227,7 +263,7 @@ without noticing.
 
 - **Anything the scrub gate would flag.** Real warehouse project IDs, real
   company/partner/carrier names, real internal ticket prefixes, real contact
-  addresses. If you need an example of one of these, invent a fictional one
+  addresses, in files or in commit messages. If you need an example of one of these, invent a fictional one
   in the style already used by the `checkout` module.
 - **Credentials of any kind**, query outputs (`outputs/`), and rendered chart
   HTML — all already git-ignored; do not force-add them.

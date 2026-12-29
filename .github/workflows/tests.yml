@@ -17,6 +17,8 @@ jobs:
         python-version: ["3.9", "3.12"]
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # the commit scan below needs the pull request's history
 
       - uses: actions/setup-python@v5
         with:
@@ -34,6 +36,13 @@ jobs:
 
       - name: scrub gate
         run: python scripts/scrub_check.py
+
+      - name: scrub gate over the pull request's commit messages and authors
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: python scripts/scrub_check.py --commits "$BASE..$HEAD"
 
       - name: offline demo of every functional skill
         run: python scripts/demo_skills.py

@@ -26,12 +26,12 @@ replicated across independent benchmarks.
 
 - The same agent framework that scores **91.2%** on the academic Spider 1.0
   benchmark scores **21.3%** on Spider 2.0's real enterprise warehouse
-  workloads (ICLR 2025 oral); GPT-4o falls from 86.6% to about 10%. The
+  workloads (ICLR 2025 oral); GPT 4o falls from 86.6% to about 10%. The
   single largest error class is **wrong schema linking** (27.6% of failures) —
   the model choosing the wrong tables and columns among thousands. An
   allow-listed metric registry removes that error class *by construction*: the
   agent selects a vetted definition, it does not go hunting for columns.
-- On a real insurance schema, GPT-4 answering natural-language questions
+- On a real insurance schema, GPT 4 answering natural-language questions
   directly scored **16.7% overall and 0% on metric/KPI questions** — and
   **54.2%** when the same model queried through a semantic/knowledge-graph
   layer (Sequeda et al., SIGMOD workshop 2024). This is close to a direct
@@ -365,8 +365,8 @@ Security 2009); RFC 6962 *Certificate Transparency*; OpenLineage / Marquez.
 Bulletin 1993); Renshaw & Verrall, *A Stochastic Model Underlying the Chain
 Ladder* (1998); England & Verrall, *Stochastic Claims Reserving* (2002);
 Lawless, *Adjustments for Reporting Delays* (1994); Höhle & an der Heiden,
-*Bayesian Nowcasting* (Biometrics 2014); Günther et al., *Nowcasting COVID-19
-in Bavaria* (2021); Wolffram et al., *Collaborative Nowcasting* (PLOS Comp Bio
+*Bayesian Nowcasting* (Biometrics 2014); Günther et al., nowcasting the COVID
+pandemic in Bavaria (2021); Wolffram et al., *Collaborative Nowcasting* (PLOS Comp Bio
 2023); Kaplan & Meier (JASA 1958); Chapelle, *Modeling Delayed Feedback in
 Display Advertising* (KDD 2014); Brodersen et al., *Inferring Causal Impact*
 (Annals of Applied Statistics 2015); Roth et al., *What's Trending in
