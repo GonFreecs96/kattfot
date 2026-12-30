@@ -16,6 +16,7 @@ exactly as the skill runtime does:
   - `doctor`             (the setup skill's environment doctor)
   - `scrub_check`        (the repo's deny-token gate)
   - `validate_claims`    (the check on `knowledge/claims/`)
+  - `build_index`, `check_index`  (the connected index and its cross-reference check)
   - the thirteen skill helpers whose `main()` is the governance entry point:
     `funnel_dropoff`, `stage_timing`, `segment_compare`, `funnel_pulse`,
     `funnel_nowcast`, `catalog`, `load_context`, `coverage_lookup`, `reconcile`,
@@ -40,8 +41,11 @@ either way, which is why some existing skill scripts import them bare.
 """
 
 import os
+import shutil
 import sys
 from pathlib import Path
+
+import pytest
 
 # In-process runs must not write to the developer's own audit log. Tests about the
 # log turn it back on and point it at a temporary file.
@@ -81,3 +85,20 @@ for _p in (
 ):
     if _p not in sys.path:
         sys.path.insert(0, _p)
+
+
+@pytest.fixture
+def repo(tmp_path):
+    """A copy of what the claims validator and the connected index read, to break one thing
+    in. The fixture CSVs are cut to their headers, which is all either of them uses."""
+    skip = shutil.ignore_patterns("__pycache__", "vendor", ".DS_Store")
+    for folder in ("plugins", "knowledge", ".claude-plugin"):
+        shutil.copytree(ROOT / folder, tmp_path / folder, ignore=skip)
+    (tmp_path / "examples").mkdir()
+    shutil.copy(ROOT / "examples/query-metric-artifact.md", tmp_path / "examples")
+    sample = tmp_path / "data/kattfot/sample"
+    sample.mkdir(parents=True)
+    for csv in (ROOT / "data/kattfot/sample").glob("*.csv"):
+        with csv.open() as f:
+            (sample / csv.name).write_text(f.readline())
+    return tmp_path

@@ -32,8 +32,11 @@
 # `blocker`. `asks` is the human-curated field — it is what a stakeholder's
 # phrasing matches against, so keep it natural-language and generous.
 #
-# Optional: `claim`, the id of the checked claim an entry came from. Nothing reads it
-# at run time.
+# Optional: `metrics`, the registered metrics that answer the ask, for an entry that has
+# them. `claim`, the id of the checked claim an entry came from. Nothing reads either at
+# run time; `pytest` fails when one names something that does not exist. It also fails
+# when a `live` or `partial` entry names a curated view in `streams` and that view has no
+# column for one of its `fields`.
 #
 # OWNERS ARE ROLE PLACEHOLDERS, NOT PEOPLE. A public template has no business
 # carrying names; a real register names a person, because "who owns this" is the
@@ -54,6 +57,7 @@ coverage:
     status: live
     fields: [cart_created_flag, checkout_started_flag, payment_submitted_flag, payment_decisioned_flag, order_confirmed_flag, shipped_flag, delivered_flag, return_window_complete_flag]
     streams: [analytics.cart_checkout_funnel_weekly, analytics.cart_checkout_session_spine]
+    metrics: [cart_to_checkout_start_conversion, payment_approval_rate, delivered_to_return_window_complete_rate]
     serve: >-
       Live as governed T2 metrics — see `kattfot:catalog` for the fifteen
       registered ratios (cart_to_checkout_start_conversion,
@@ -94,7 +98,7 @@ coverage:
       - "return driver breakdown"
     status: partial
     fields: [return_reason_code]
-    streams: [analytics.cart_checkout_session_spine]
+    streams: []
     blocker: >-
       A reason code is captured only when the customer starts the return in the
       self-service portal (~31% of returns). Returns opened through support, and
@@ -103,7 +107,8 @@ coverage:
       population, and it skews toward the segments that self-serve. Use it to
       rank drivers WITHIN the portal cohort; do not present it as the reason mix
       for all returns. Widening it needs the support tool to write the same
-      enum — owner: support-eng, tracked as FUL-208.
+      enum — owner: support-eng, tracked as FUL-208. The curated session spine
+      does not carry the field, so no kattfot skill can read it from there.
     blocker_ref: FUL-208
     owner: fulfilment-eng
     verified: 2026-08-17

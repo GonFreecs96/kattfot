@@ -24,8 +24,8 @@ below, but you are not bound by [What stays out of a PR](#what-stays-out-of-a-pr
 > internal identifier looks like — is the **only** automatic thing
 > standing between a contribution and one of those re-entering this
 > public repo. CI runs it (`.github/workflows/tests.yml`: `pytest`, the scrub
-> gate and the offline demo, on Python 3.9 and 3.12, on every push and pull
-> request), and the gate is also wired into `pytest` (see
+> gate and the offline demo, on Python 3.9 and 3.12, and a build of the connected
+> index, on every push and pull request), and the gate is also wired into `pytest` (see
 > [Running the checks](#running-the-checks)) so it cannot be skipped by
 > skipping a CI job. But a token CI catches is already on a pushed branch of a
 > public repo. Keeping this repo clean is still a **local discipline**: run the
@@ -58,6 +58,8 @@ scripts/                               # repo tooling — NOT part of the shippe
   demo_skills.py                       #   all nineteen functional skills, offline, as a gate
   scrub_check.py                       #   the deny-token gate
   validate_claims.py                   #   the check on knowledge/claims/
+  build_index.py                       #   compiles the definitions into one connected index
+  check_index.py                       #   the cross-reference check on that index
 knowledge/                             # claims: facts not yet served — NEVER shipped
 data/kattfot/sample/                     # the two committed fixture CSVs, usage/ logs + FIXTURES.md
 tests/                                 # governance tests + catalog linter (run by pytest)
@@ -124,6 +126,10 @@ python3 scripts/scrub_check.py --commits origin/main..HEAD
 - **Claims** — every file under `knowledge/claims/` fits the schema, moved through legal
   states, is about something that exists, and links both ways with the entry it became;
   nothing under `plugins/` reads the folder (`tests/test_validate_claims.py`).
+- **Cross-references** — the names definitions use for each other resolve, and an
+  entity or guardrail nothing uses says so in its own file
+  (`tests/test_connected_index.py`; run `python3 scripts/check_index.py` to see the names).
+  [`docs/connected-index.md`](docs/connected-index.md) lists what it does not check.
 - **The scrub gate itself** — `tests/test_scrub_check.py::test_this_repo_is_clean`
   runs `scripts/scrub_check.py` as a test, so a leak fails `pytest`, not just
   a separate CI step you might skip.

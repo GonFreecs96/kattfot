@@ -74,11 +74,19 @@ shipped: {kind: guardrail, id: order_id_is_null_before_confirmation}
 - `evidence` is a **query** (one aggregate `SELECT` over the curated views, in the form
   `kattfot:explore` takes) or a **receipt** (an artifact git tracks in this repo, whose
   manifest must carry the same `result_sha`).
-- A query counts row keys (`COUNT`, `COUNTIF`) and never returns one, not even through
-  `MAX`. It is a single `SELECT` with an aggregate or a `GROUP BY`: no `UNION`, window
-  function or list-building function such as `ARRAY_AGG`. `EXTRACT(YEAR FROM ...)` is
-  refused, because the SQL guard shared with `kattfot:explore` reads its `FROM` as a
-  table; group by `cohort_week` instead.
+- A query counts row keys (`COUNT`, `COUNTIF`) and must not return one, not even through
+  `MAX`. It is a single `SELECT` with an aggregate or a `GROUP BY`, and no `UNION`.
+  `EXTRACT(YEAR FROM ...)` is refused, because the SQL guard shared with `kattfot:explore`
+  reads its `FROM` as a table; group by `cohort_week` instead.
+- The check on that catches common mistakes in files a person also reviews. It is not a
+  SQL parser and can be got around: `UNNEST([order_id]) AS o`, or a whole row through the
+  table alias, passes. A window function, or a list-building one such as `ARRAY_AGG`, is
+  refused only in the outer `SELECT` list; in a subquery or a `QUALIFY` clause it passes.
+  `APPROX_QUANTILES` and `APPROX_TOP_COUNT` return lists and pass too, unless a
+  row key is named inside.
+- One sentence is told by punctuation. A capital letter after "U.S." or "vs." reads as a
+  new sentence, so reword "the U.S. Midwest"; a new sentence that starts in lower case
+  there is missed.
 - `withdrawn_because` is one sentence, required when withdrawn. `shipped` is present
   only when shipped. No other field is accepted, and no key may appear twice.
 - No rows, no row keys, no contact details, no commentary on people, in a field or in a

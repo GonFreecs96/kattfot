@@ -9,6 +9,21 @@ are no git tags yet.
 Branch `tier-0-research-pass`, then `scrub-gate-shapes`.
 
 ### Added
+- The connected index: `scripts/build_index.py` compiles metrics, entities, modules,
+  spines, funnel specs, funnels, views, guardrails, coverage entries, glossary terms and
+  claims into one deterministic JSON file of concepts and relations. It is a git-ignored
+  build artifact that the plugin never reads; CI builds it twice, compares the bytes and
+  uploads it. Design in `docs/connected-index.md`.
+- `scripts/check_index.py`, its first reader, inside `pytest` too: fails when a name it
+  checks resolves to nothing, and on an entity, guardrail or funnel spec nothing uses, unless its
+  own file says so. Columns of a view with no committed fixture are listed as not checked,
+  and the design page lists the names it does not read.
+- A guardrail entry with a field its kind does not have, a cutover `date` that is missing
+  or is not a date without a time, a glossary term's `claim:` that is not text, a view
+  created twice, and a metric or entity file with frontmatter but no `name:` or `entity:`
+  stop the index build, and so fail `pytest`.
+- Coverage entries may carry `metrics:`, the registered metrics that answer the ask.
+  `checkout_funnel_conversion` lists the three its text already named.
 - The claims layer: `knowledge/claims/<area>/<id>.yaml`, one fact per file with its
   evidence, state and review-by date, never shipped with the plugin. A claim reaches
   users only through a pull request that adds or corrects a guardrail, coverage entry or
@@ -90,14 +105,22 @@ Branch `tier-0-research-pass`, then `scrub-gate-shapes`.
   error now blocks the Bash call instead of counting as no decision.
 
 ### Fixed
+- The coverage entry `return_reason_codes` said its field is on the session spine. The
+  view has no such column. The entry no longer names the spine, and says so. Found by the
+  cross-reference check.
 - `scripts/validate_claims.py` let through a plugin path ending in `knowledge` with no
-  slash after it, a query returning row keys through a function or brackets or with no
-  aggregate at all, a receipt git does not track, a repeated YAML key, and a repeated
-  guardrail or coverage id that hid the first entry's `claim:`. All are refused now.
-- It exits 2, not 1 with a traceback, when a register, the marketplace file or a glossary
-  file cannot be read.
-- It no longer reads "U.S.", "e.g." or "vs." as the end of a sentence, or
-  `COUNT(DISTINCT order_id) AS order_id` as returning rows.
+  slash after it, a query returning row keys through a function or brackets in the common
+  forms, one with no aggregate at all, a receipt git does not track, a repeated YAML key,
+  and a repeated guardrail or coverage id that hid the first entry's `claim:`. The query
+  check is not a SQL parser and can be got around; `knowledge/README.md` says how, and
+  that window functions are refused only in the outer `SELECT` list.
+- It exits 2, not 1 with a traceback, when a register, the marketplace file, a glossary
+  file or a file under `plugins/` cannot be read, on a symlink loop there, and when a
+  metric's frontmatter is a list. A folder it may not list, under `plugins/` or
+  `knowledge/claims/`, was skipped in silence and now exits 2 too.
+- It no longer reads "U.S.", "e.g." or "vs." as the end of a sentence unless, after "U.S."
+  or "vs.", a capital letter follows. `COUNT(DISTINCT order_id) AS order_id` no longer
+  reads as returning rows, nor do `STDDEV`, `VARIANCE`, `CORR` and `LOGICAL_OR`.
 - `docs/reference/research-review.md` §5 no longer attributes CI-validated metric SQL
   to Zhong et al. (a text-to-SQL evaluation methodology) — the same correction §6
   already carried. Closes HANDOFF item 5.

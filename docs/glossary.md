@@ -75,6 +75,8 @@ apology, no workaround that violates the same rule, no artifact written.
 | **Parameterized / bound params** | Filter values are passed as bound query parameters, never inlined into SQL — asserted by `tests/test_query_metric_governance.py`. |
 | **Access-path hook** | The `PreToolUse` (Claude Code) / `beforeShellExecution` (Cursor) hook that denies every warehouse access route except the plugin's vetted scripts. A blocklist over the Bash command text, not a sandbox. |
 | **Claim** | One fact about the warehouse or the domain with its evidence, in `knowledge/claims/<area>/<id>.yaml`. The file is never packaged with the plugin. It is `recorded`, then `checked`, then `shipped`, `withdrawn` or `expired`, and reaches users only as a guardrail, coverage entry or glossary term. See [`knowledge/README.md`](../knowledge/README.md). |
+| **Connected index** | One JSON file compiled from every definition by `scripts/build_index.py`: **concepts** (each thing defined, with a stable id such as `metric:payment_approval_rate`) and **relations** (which definition names which, and in what field). A build artifact, never committed and never read by the plugin. See [`connected-index.md`](connected-index.md). |
+| **Dangling relation** / **orphan** | A relation that names something nothing defines, and a definition nothing uses. `scripts/check_index.py` fails on both, unless an orphan's own file says it is one. |
 | **Scrub gate** | `scripts/scrub_check.py` — the check that keeps the private repository this template was derived from, and its identifiers, out of the codebase and its commit messages: a closed list of deny tokens, shape rules that name nothing, and an optional local list (`KATTFOT_SCRUB_EXTRA`). Runs as part of `pytest`. |
 
 ### Error sentinels (the consumer-API contract)
@@ -146,7 +148,7 @@ Order Confirmed → Shipped → Delivered → Return Window Complete
 | **Illustrative lags** | The `stage_maturity` block in this template is hand-authored, not measured — `illustrative: true`, `calibrated_at: null`, held in place by `tests/test_maturity.py`. A real deployment generates this block by measuring open-anchored settle time on its own spine. |
 | **Entity** | A noun with its own identity, one registered file each: `checkout_session`, `order`, `payment`, `shipment`, `customer`, `channel`, `market` (plus `browse_session`, `declared`). See `entities/README.md`, "Entities vs. dimensions." |
 | **Dimension (vs. entity)** | A categorical anchored to a parent entity (`payment_method` belongs to `payment`), not a standalone entity — it has values, not a lifecycle or relationships of its own. |
-| **Business rule** | A shared rule with an id, referenced from a metric's `business_rules:` frontmatter and defined once in a module's `LINEAGE.md` — e.g. `per_stage_maturity`, `confirmation_creates_the_order`, `decision_is_not_approval`. |
+| **Business rule** | A shared rule with an id, referenced from a metric's `business_rules:` frontmatter and defined in a module's `LINEAGE.md`, on the entity it constrains, or both — e.g. `per_stage_maturity`, `confirmation_creates_the_order`, `decision_is_not_approval`. |
 
 ---
 
@@ -259,6 +261,8 @@ sliced/filtered by `channel`, `payment_method`, `market`, `category`,
 | `demo_skills.py` | All nineteen functional skills, offline, as a gate — fails if any cannot run with no credentials. |
 | `scrub_check.py` | The deny-token gate. |
 | `validate_claims.py` | The check on `knowledge/claims/`: schema, states, links in both directions, content, expiry (flag only). |
+| `build_index.py` | Compiles every definition into the connected index, `outputs/connected-index.json`. |
+| `check_index.py` | The cross-reference check: dangling relations and orphans in that index. |
 
 ---
 

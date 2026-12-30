@@ -17,9 +17,13 @@ Offline, and it never runs a query. Its limits:
 
   - The content checks are lexical. They know the shapes of contact details and row
     keys, the R6 column names and some words about people. A person's bare name passes.
-  - So is the query check. It knows the row keys by name and does not judge how fine a
-    grouping is: grouping by a timestamp comes close to listing rows, and passes.
-  - So is the plugin boundary. It finds `knowledge` written as a path; a path built from
+  - The query check catches common mistakes in files that are also reviewed. It is not a
+    SQL parser and can be got around: `UNNEST([order_id]) AS o`, or a whole row through
+    the table alias, passes. It looks for window and list-building functions only in the
+    outer SELECT list, and does not judge how fine a grouping is.
+  - A sentence is told by its punctuation. After "U.S." or "vs." a capital letter starts
+    a new one, so "the U.S. Midwest" is refused and "the U.S. they" is not.
+  - The plugin boundary is lexical too. It finds `knowledge` written as a path; a path built from
     pieces, or a bare `ls knowledge`, passes.
   - `history` is what the file says. A rewritten history is caught in review, not here.
   - Whether the evidence supports the statement is the reviewer's call.
@@ -31,9 +35,11 @@ import argparse
 import csv
 import datetime as dt
 import json
+import os
 import re
 import sys
 from collections import Counter
+from contextlib import suppress
 from pathlib import Path
 from typing import NamedTuple
 
@@ -100,14 +106,17 @@ CONTENT_RULES = (
 )
 
 #: How a shipped file would reach into this layer: the folder as part of a path, or alone
-#: in quotes. The bare word is ordinary prose, and `knowledge-base` is another name.
+#: in quotes. The bare word is ordinary prose, and `knowledge-base` is another name. The
+#: connected index carries claims, so it and the scripts that make it count as this layer.
 _REACHES_IN = re.compile(
     r"[/\\]knowledge(?![\w-]|\.\w)|(?<![\w-])knowledge[/\\]|([\"'`])knowledge\1"
-    r"|\bvalidate_claims\b", re.IGNORECASE)
+    r"|\b(?:validate_claims|build_index|check_index|connected[-_]index)\b", re.IGNORECASE)
 
 #: The parts of a query `_check_sql` tells apart.
 _COUNT = re.compile(r"\b(?:count|countif|approx_count_distinct)\s*\(", re.IGNORECASE)
-_AGGREGATE = re.compile(r"\b(?:count|countif|sum|avg|min|max|approx_\w+)\s*\(", re.IGNORECASE)
+_AGGREGATE = re.compile(
+    r"\b(?:count|countif|sum|avg|min|max|stddev\w*|variance|var_\w+|corr|logical_\w+|approx_\w+)"
+    r"\s*\(", re.IGNORECASE)
 _LISTS_ROWS = re.compile(
     r"\b(?:array\w*|string_agg|group_concat|any_value|struct|to_json\w*|json\w*|over)\b",
     re.IGNORECASE)
@@ -119,6 +128,12 @@ _AFTER_GROUP_BY = re.compile(r"\b(?:having|qualify|window|order|limit)\b", re.IG
 _SET_OPERATOR = re.compile(r"\b(?:union|intersect|except)\b", re.IGNORECASE)
 #: A CTE column list and a pivot both give a column a new name outside any SELECT list.
 _RENAMES = re.compile(r"\b(?:un)?pivot\b|\w\s*\([\w\s,`]*\)\s*as\s*\(", re.IGNORECASE)
+
+
+#: "e.g.", "U.S." and "vs." end a word, not a sentence, unless a capital follows. Nothing
+#: ends in "e.g." or "i.e.", so a capital after those means nothing.
+_ABBREVIATION = re.compile(
+    r"\b(?:(?:e\.g|i\.e)\.(?=\s)|(?:(?:[A-Za-z]\.){2,}|vs\.)(?=\s+[^\sA-Z]))")
 
 
 class ClaimsError(Exception):
@@ -157,11 +172,24 @@ def _load_yaml(text: str):
     return yaml.load(text, Loader=_StrictLoader)  # a SafeLoader, so no object tags
 
 
+def _paths_under(base: Path) -> list[Path]:
+    """Everything under `base`. Unlike `rglob`, raises on a folder it cannot list."""
+    def refuse(exc):
+        raise exc
+
+    return sorted(Path(folder, name) for folder, folders, files in os.walk(base, onerror=refuse)
+                  for name in folders + files)
+
+
 def load_claims(root: Path = REPO_ROOT) -> tuple[list[Claim], list[str]]:
     """Every claim that parses to a mapping, and a problem for every file that does not."""
     claims, problems = [], []
     base = root / CLAIMS_DIR
-    for path in sorted(p for p in base.rglob("*") if p.is_file() and p.name != ".DS_Store"):
+    try:
+        paths = [p for p in _paths_under(base) if p.is_file() and p.name != ".DS_Store"]
+    except OSError as exc:
+        raise ClaimsError(f"{CLAIMS_DIR}/ cannot be listed ({exc})") from None
+    for path in paths:
         rel = path.relative_to(root).as_posix()
         if path.suffix != ".yaml" or path.parent.parent != base:
             problems.append(f"{rel}: only <area>/<id>.yaml files belong in {CLAIMS_DIR}/")
@@ -206,27 +234,41 @@ def _entries(path: Path, *sections: str) -> list[dict]:
 
 
 def _frontmatter(path: Path) -> dict:
+    """The file's frontmatter, or {} when it has none."""
     try:
         match = kattfot_query.FRONTMATTER_RE.match(path.read_text(encoding="utf-8"))
         data = _load_yaml(match.group(1)) if match else None
     except (OSError, ValueError, yaml.YAMLError):
         raise ClaimsError(f"{path.name} has unreadable frontmatter") from None
-    return data if isinstance(data, dict) else {}
+    if not isinstance(data or {}, dict):
+        raise ClaimsError(f"{path.name} has frontmatter that is not a mapping")
+    return data or {}
+
+
+def view_ddl(root: Path = REPO_ROOT) -> dict[str, Path]:
+    """Each view this repo ships DDL for -> the file that creates it."""
+    folder, found = root / "plugins/kattfot/skills/query-metric/views", {}
+    for ddl in sorted(folder.glob("*.sql")):
+        for view in re.findall(r"CREATE OR REPLACE VIEW `[^`]*?(\w+\.\w+)`", ddl.read_text()):
+            if view in found:
+                raise ClaimsError(f"{view} is created twice, in {found[view].name} and {ddl.name}")
+            found[view] = ddl
+    return found
 
 
 def known_things(root: Path = REPO_ROOT) -> dict[str, set]:
     """What a claim may be about, by kind. A view is one with shipped DDL; its columns
     are the header of the committed fixture of the same name."""
     query_metric = root / "plugins/kattfot/skills/query-metric"
-    views, columns = set(), set()
-    for ddl in sorted((query_metric / "views").glob("*.sql")):
-        for view in re.findall(r"CREATE OR REPLACE VIEW `[^`]*?(\w+\.\w+)`", ddl.read_text()):
-            views.add(view)
-            fixture = root / "data/kattfot/sample" / f"{view.split('.')[-1]}.csv"
-            if fixture.exists():
-                with fixture.open(newline="") as f:
-                    columns |= {f"{view}.{c}" for c in next(csv.reader(f), [])}
+    views, columns = set(view_ddl(root)), set()
+    for view in views:
+        fixture = root / "data/kattfot/sample" / f"{view.split('.')[-1]}.csv"
+        if fixture.exists():
+            with fixture.open(newline="") as f:
+                columns |= {f"{view}.{c}" for c in next(csv.reader(f), [])}
     entities = {_frontmatter(p).get("entity") for p in (query_metric / "entities").glob("*.md")}
+    for path in (query_metric / "metrics").rglob("*.md"):
+        _frontmatter(path)  # the plugin's own scan skips a broken file, or crashes on it
     return {
         "view": views,
         "column": columns,
@@ -262,8 +304,7 @@ def _sentence_problem(value) -> str | None:
     if not isinstance(value, str) or not value.strip():
         return "must be a sentence"
     text = value.strip()
-    # "e.g.", "U.S." and "vs." end a word, not a sentence.
-    prose = re.sub(r"\b(?:(?:[A-Za-z]\.){2,}|vs\.)(?=\s)", "", text)
+    prose = _ABBREVIATION.sub("", text)
     if "\n" in text or not text.endswith(".") or re.search(r"[.!?]\s", prose):
         return "must be exactly one sentence, ending in a full stop"
     if len(text) > MAX_SENTENCE:
@@ -531,16 +572,24 @@ def check_plugin_boundary(root: Path = REPO_ROOT) -> list[str]:
     problems = []
     plugins, knowledge = (root / "plugins").resolve(), (root / "knowledge").resolve()
     market_path = root / ".claude-plugin/marketplace.json"
-    for path in [market_path, *sorted((root / "plugins").rglob("*"))]:
-        rel = path.relative_to(root).as_posix()
-        if "__pycache__" in path.parts:
-            continue
-        if path.is_symlink():
-            target = path.resolve()
-            if target == knowledge or knowledge in target.parents or target in knowledge.parents:
-                problems.append(f"{rel}: links to knowledge/, which is never shipped")
-        elif path.is_file() and _REACHES_IN.search(path.read_text(encoding="utf-8", errors="replace")):
-            problems.append(f"{rel}: refers to knowledge/, which is never shipped")
+    try:
+        for path in [market_path, *_paths_under(root / "plugins")]:
+            rel = path.relative_to(root).as_posix()
+            if "__pycache__" in path.parts:
+                continue
+            if path.is_symlink():
+                with suppress(FileNotFoundError):  # a dangling link still names its target
+                    path.stat()  # raises on a loop, which `resolve` does not from 3.13 on
+                target = path.resolve()
+                if target == knowledge or knowledge in target.parents or target in knowledge.parents:
+                    problems.append(f"{rel}: links to knowledge/, which is never shipped")
+            elif path.is_file() and _REACHES_IN.search(
+                path.read_text(encoding="utf-8", errors="replace")
+            ):
+                problems.append(f"{rel}: refers to knowledge/ or the connected index, "
+                                "which are never shipped")
+    except OSError as exc:
+        raise ClaimsError(f"plugins/ cannot be scanned in full ({exc})") from None
     try:
         market = json.loads(market_path.read_text(encoding="utf-8"))
         sources = [(plugin["name"], str(plugin["source"])) for plugin in market["plugins"]]

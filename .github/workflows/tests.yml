@@ -1,5 +1,5 @@
 # The three gates CONTRIBUTING.md asks for before a PR, run on every push and pull
-# request on the oldest and a current supported Python. Nothing cloud is installed on
+# request on the oldest and a current supported Python, and a build of the connected index. Nothing cloud is installed on
 # purpose: the whole suite and the demo run offline against committed fixtures, and
 # the hook/identity tests pin that no warehouse client is needed to prove it.
 name: tests
@@ -46,3 +46,32 @@ jobs:
 
       - name: offline demo of every functional skill
         run: python scripts/demo_skills.py
+
+  # The gates above already run the cross-reference check, inside pytest. This job shows
+  # that the build is reproducible and keeps the result where a reviewer can open it.
+  index:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install test deps (the build itself needs only pyyaml)
+        run: pip install -r tests/requirements.txt
+
+      - name: build the connected index twice, under different hash seeds
+        run: |
+          PYTHONHASHSEED=1 python scripts/build_index.py --out outputs/connected-index.json
+          PYTHONHASHSEED=2 python scripts/build_index.py --out outputs/second-build.json
+          cmp outputs/connected-index.json outputs/second-build.json
+
+      - name: check the built file
+        run: python scripts/check_index.py outputs/connected-index.json
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: connected-index
+          path: outputs/connected-index.json
+          if-no-files-found: error
