@@ -6,6 +6,19 @@ release is tagged `v<version>`.
 
 ## [Unreleased]
 
+### Fixed
+- Two docstrings in `_shared/sqlguard.py` are raw strings now. Python warned about an
+  invalid escape sequence in the first, and both showed some backslashes wrongly. The
+  guard's behaviour is unchanged.
+
+### Changed
+- The README and `docs/governance-model.md` state two known limits that were only in
+  `HANDOFF.md` and the tests: no test runs on live BigQuery, and the PII scan does not
+  read string literals.
+
+### Removed
+- `HANDOFF.md`, a session note from 2026-08-31 that was out of date.
+
 ## [0.3.0] — 2026-12-30
 
 Usage telemetry, a claims layer, a connected index of the definitions, a golden-question

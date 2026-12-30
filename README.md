@@ -542,6 +542,8 @@ Worth stating plainly rather than discovering:
   evidence, and a claim past its `review_by` date is only flagged: the check still
   passes, and an entry it shipped into is still served. See
   [`knowledge/README.md`](knowledge/README.md).
+- **No test runs a query on a live BigQuery project.** The suite tests the BigQuery
+  adapter, including its `--dry-run` cost estimate, against a fake client.
 - **On the sqlite engine, no identity is asserted.** See "Choosing an
   engine" above — every other control still runs, but there is genuinely no
   query to attribute to a person on that path.

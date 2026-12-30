@@ -1,4 +1,4 @@
-"""Lexical guard for exploratory (ad-hoc T3) SQL.
+r"""Lexical guard for exploratory (ad-hoc T3) SQL.
 
 The exploratory lane accepts free-form SQL, so its guards cannot lean on a
 metric's allow-list — they have to read the statement itself. This module is
@@ -165,7 +165,7 @@ def cte_names(sql: str) -> set:
 
 
 def _resync_to_comma(text: str, pos: int):
-    """From `pos`, find the next top-level (bracket-depth 0) comma that
+    r"""From `pos`, find the next top-level (bracket-depth 0) comma that
     starts another FROM-list sibling — or None if the FROM/JOIN item list
     ends before one.
 
