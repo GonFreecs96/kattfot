@@ -40,8 +40,8 @@ time_range_end: 2026-08-10
 maturity_cutoff: 2026-08-10
 dimensions: ['channel']
 manifest:
-  plugin_version: 0.2.0
-  metric_def_sha: 630f5144a6d892eb
+  plugin_version: 0.3.0
+  metric_def_sha: 99bff1f50365504d
   query_sha: a2edd162be9583b0
   result_sha: 9960f2458b68254c
 ---
@@ -55,7 +55,7 @@ fingerprints let `kattfot:verify` tell you offline, months later, whether the
 definition, the query or the result has drifted. The watermark is load-bearing.
 
 Three gates keep the claim "it all runs offline" true, and all three run in CI
-on every push: `pytest` (1,400+ tests), `scripts/scrub_check.py` (the
+on every push: `pytest` (2,100+ tests), `scripts/scrub_check.py` (the
 deny-token gate), and `scripts/demo_skills.py` (every functional skill, in an
 environment scrubbed of credentials). [`examples/`](examples/) has committed
 output you can read without cloning.
