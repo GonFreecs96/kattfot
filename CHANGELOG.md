@@ -14,12 +14,14 @@ Branch `tier-0-research-pass`, then `scrub-gate-shapes`.
   claims into one deterministic JSON file of concepts and relations. It is a git-ignored
   build artifact that the plugin never reads; CI builds it twice, compares the bytes and
   uploads it. Design in `docs/connected-index.md`.
-- `scripts/check_index.py`, its first reader, inside `pytest` too: fails on a name that
-  resolves to nothing, and on an entity, guardrail or funnel spec nothing uses, unless its
-  own file says so. Columns of a view with no committed fixture are listed as not checked.
-- A guardrail entry with a field its kind does not have, a cutover `date` with a time, a
-  view created in two files, and a metric or entity file with frontmatter but no `name:` or
-  `entity:` stop the index build, and so fail `pytest`.
+- `scripts/check_index.py`, its first reader, inside `pytest` too: fails when a name it
+  checks resolves to nothing, and on an entity, guardrail or funnel spec nothing uses, unless its
+  own file says so. Columns of a view with no committed fixture are listed as not checked,
+  and the design page lists the names it does not read.
+- A guardrail entry with a field its kind does not have, a cutover `date` that is missing
+  or is not a date without a time, a glossary term's `claim:` that is not text, a view
+  created twice, and a metric or entity file with frontmatter but no `name:` or `entity:`
+  stop the index build, and so fail `pytest`.
 - Coverage entries may carry `metrics:`, the registered metrics that answer the ask.
   `checkout_funnel_conversion` lists the three its text already named.
 - The claims layer: `knowledge/claims/<area>/<id>.yaml`, one fact per file with its

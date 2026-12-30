@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import difflib
 import json
 import re
 import sys
@@ -74,6 +75,11 @@ ENTRY_TYPES = {"guardrail": "guardrail", "coverage": "coverage_entry", "glossary
 
 #: Files beside the definitions that are prose, whatever frontmatter they carry.
 DOCUMENTATION = ("README.md", "LINEAGE.md")
+
+
+#: How alike two dataset names must be (`difflib`'s ratio) for one to be a mistyping of the
+#: other. Illustrative: it takes in one wrong, missing or swapped letter in `analytics`.
+NEAR_MISS = 0.88
 
 
 class DefinitionError(Exception):
@@ -452,7 +458,7 @@ class Guardrail:
     kind: str  # feed_cutover | note
     entity: str
     claim: str | None
-    date: str | None  # a cutover's, when the matcher can read it
+    date: str | None  # a cutover's
     views: tuple[str, ...]
     columns: tuple[str, ...]
     reference_only: bool  # a note with neither `applies_to_*` key, which never auto-injects
@@ -462,13 +468,14 @@ class Guardrail:
         # A misspelt `applies_to_*` would turn a scoped note into a reference-only one.
         f.only("id", "entity", "claim", *(("date", "label", "effect") if kind == "feed_cutover"
                                           else ("message", "applies_to_views", "applies_to_columns")))
-        if isinstance(f.data.get("date"), vc.dt.datetime):
+        # The plugin's matcher skips a date it cannot read, and raises on one with a time.
+        if kind == "feed_cutover" and (
+            isinstance(f.data.get("date"), vc.dt.datetime) or not guardrails.cutovers_in_window(
+                {"feed_cutovers": [f.data]}, vc.dt.date.min, vc.dt.date.max)):
             raise f.fail("date", "a date with no time")
-        dated = guardrails.cutovers_in_window(
-            {"feed_cutovers": [f.data]}, vc.dt.date.min, vc.dt.date.max)
         scoped = {"applies_to_views", "applies_to_columns"} & set(f.data)
         return cls(f.text("id"), f.path, kind, f.text("entity"), f.maybe_text("claim"),
-                   str(f.data["date"]) if kind == "feed_cutover" and dated else None,
+                   str(f.data["date"]) if kind == "feed_cutover" else None,
                    f.names("applies_to_views"), f.names("applies_to_columns"),
                    kind == "note" and not scoped)
 
@@ -492,6 +499,18 @@ class Guardrail:
         yield from _came_from(me, self.claim, self.path)
 
 
+def _is_curated(stream: str, views: Views) -> bool:
+    """Does this stream mean one of the repo's own views, spelled right or not?"""
+    dataset, _, table = stream.rpartition(".")
+    dataset = dataset.rpartition(".")[2]  # a project may come first
+    if dataset in {view.partition(".")[0] for view in views}:
+        return True
+    near = {view.partition(".")[0] for view in views
+            if view.partition(".")[2].lower() == table.lower()}
+    return bool(near) and (not dataset or bool(
+        difflib.get_close_matches(dataset.lower(), sorted(near), n=1, cutoff=NEAR_MISS)))
+
+
 @dataclass(frozen=True)
 class CoverageEntry:
     id: str
@@ -513,14 +532,11 @@ class CoverageEntry:
 
     def relations(self, views: Views) -> Iterator[Relation]:
         """A stream outside the views' own datasets is an upstream feed with no definition
-        here, so it stays a detail, unless its table has a view's name: then the dataset is
-        missing or wrong, and it is written as stated, to dangle. The fields of an entry that is not queryable yet are
+        here, so it stays a detail. One with a view's table name and no dataset, or nearly
+        the view's, is a mistyped view: it is written as stated, to dangle. The fields of an entry that is not queryable yet are
         what is missing, so only a queryable entry's are held against the views."""
         me = f"coverage_entry:{self.id}"
-        datasets = {v.partition(".")[0] for v in views}
-        tables = {v.rpartition(".")[2].lower() for v in views}
-        curated = [s for s in self.streams if s.partition(".")[0] in datasets
-                   or s.rpartition(".")[2].lower() in tables]
+        curated = [s for s in self.streams if _is_curated(s, views)]
         for stream in curated:
             yield Relation(me, "reads", f"view:{stream}", self.path, "streams")
         for column in self.fields if self.status in coverage.QUERYABLE else ():
@@ -535,6 +551,10 @@ class GlossaryTerm:
     id: str
     path: str
     claim: str | None
+
+    @classmethod
+    def load(cls, term: str, f: Fields) -> GlossaryTerm:
+        return cls(term, f.path, f.maybe_text("claim"))
 
     def concepts(self) -> Iterator[Concept]:
         yield Concept(f"glossary_term:{self.id}", (self.path,))
@@ -658,7 +678,7 @@ def load_definitions(root: Path = vc.REPO_ROOT) -> tuple[list, Views]:
         *(Guardrail.load("feed_cutover", f) for f in registers.rows("feed_cutovers")),
         *(Guardrail.load("note", f) for f in registers.rows("notes")),
         *(CoverageEntry.load(f) for f in _config(root, "coverage.yaml").rows("coverage")),
-        *(GlossaryTerm(term, f"{PLUGIN}/glossary/{term}.md", claim)
+        *(GlossaryTerm.load(term, Fields({"claim": claim}, f"{PLUGIN}/glossary/{term}.md"))
           for (kind, term), claim in entries.items() if kind == "glossary"),
         *(Claim.load(c) for c in claims),
     ], views

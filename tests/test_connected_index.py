@@ -36,6 +36,7 @@ METRIC = f"{QUERY_METRIC}/metrics/checkout/payment-approval-rate.md"
 ENTITY = f"{QUERY_METRIC}/entities/payment.md"
 CUSTOMER = f"{QUERY_METRIC}/entities/customer.md"
 CLAIM = "knowledge/claims/checkout/approved_plus_declined_is_decisioned.yaml"
+RECEIPT = "knowledge/claims/checkout/marketplace_leads_checkout_start.yaml"
 SHIPPED = "knowledge/claims/checkout/unconfirmed_sessions_have_no_order_id.yaml"
 
 INDEX = bi.compile_index(ROOT)
@@ -58,6 +59,14 @@ def edit(root, rel, change):
         data = yaml.safe_load(path.read_text())
         change(data)
         path.write_text(yaml.safe_dump(data, sort_keys=False))
+
+
+def know_every_column(root):
+    """Give a view that has no fixture yet a header, so that no column name is unknown."""
+    for view in bi.vc.view_ddl(root):
+        fixture = root / "data/kattfot/sample" / f"{view.rpartition('.')[2]}.csv"
+        if not fixture.exists():
+            fixture.write_text("cohort_week\n")
 
 
 def edges(kind, source=None):
@@ -277,6 +286,7 @@ DANGLING = {
 @pytest.mark.parametrize("case", sorted(DANGLING))
 def test_a_dangling_relation_is_named_with_its_file(repo, capsys, case):
     rel, change, missing = DANGLING[case]
+    know_every_column(repo)
     edit(repo, rel, change)
     index = bi.compile_index(repo)
     lines = [p for p in ci.dangling(index) if f"names {missing}, which nothing defines" in p]
@@ -335,6 +345,21 @@ def test_an_upstream_feed_is_kept_as_detail_and_not_checked(repo):
     assert entry["detail"]["streams"] == ["raw_shop.returns"]
 
 
+@pytest.mark.parametrize("dataset, feed", [
+    ("raw_carrier_feed", True), ("staging", True), ("raw_analytics", True),
+    ("analytcs", False), ("anayltics", False), ("Analytics", False), ("analytic", False),
+])
+def test_an_upstream_feed_may_share_a_views_table_name(repo, dataset, feed):
+    """Only a near miss of the views' own dataset is taken for a typing mistake."""
+    (repo / QUERY_METRIC / "views/scan_events.sql").write_text(
+        "CREATE OR REPLACE VIEW `project.analytics.scan_events` AS SELECT 1\n")
+    stream = f"{dataset}.scan_events"
+    edit(repo, COVERAGE, lambda d: d["coverage"][0].update(streams=[stream]))
+    found = ci.dangling(bi.compile_index(repo))
+    assert (found == []) is feed, found
+    assert feed or f"view:{stream}, which nothing defines" in found[0]
+
+
 NEW_VIEW = "analytics.returns_weekly"
 
 
@@ -362,6 +387,10 @@ def test_columns_of_a_view_with_no_fixture_are_unknown_not_missing(
     edit(view_without_fixture, rel, change)
     assert ci.main(["--root", str(view_without_fixture)]) == 0
     assert f"not checked: names of columns of view:{NEW_VIEW}" in capsys.readouterr().out
+
+
+def test_the_seeded_bugs_do_not_need_every_view_to_have_a_fixture(view_without_fixture, capsys):
+    test_a_dangling_relation_is_named_with_its_file(view_without_fixture, capsys, "applies_to")
 
 
 def test_a_known_column_is_still_checked_beside_a_view_with_no_fixture(view_without_fixture):
@@ -396,8 +425,6 @@ def on_a_declared_view(d):
         (CUSTOMER, lambda d: d.pop("metric_backed"), "entity:customer is used by no metric"),
         (GUARDRAILS, unscoped, "can match nothing"),
         (GUARDRAILS, on_a_declared_view, "can match nothing"),
-        (GUARDRAILS, lambda d: d["feed_cutovers"][0].update(date="soon"),
-         "guardrail:uk_market_launch can match nothing"),
         (MODULES, lambda d: d["modules"].pop("browse"),
          "funnel_spec:browse-funnel-spec.yaml is named by no spine"),
     ],
@@ -424,6 +451,12 @@ NOT_READ = {
         CHECKOUT_SPEC, lambda d: d["transitions"][0].update(maturity_stage="nope")),
     "`maturity_stage` of a metric": (METRIC, lambda d: d.update(maturity_stage="nope")),
     "`kpis`": (CHECKOUT_SPEC, lambda d: d["kpis"][0].update(transition="nope")),
+    "`lag_days`": (CHECKOUT_SPEC, lambda d: d["stage_maturity"]["lag_days"].update(nope=1)),
+    "`lag_days_overrides` stage": (
+        CHECKOUT_SPEC, lambda d: d["stage_maturity"]["lag_days_overrides"].update(nope={})),
+    "`scoping_doc`": (MODULES, lambda d: d["modules"]["checkout"].update(scoping_doc="nope")),
+    "`evidence.sql`": (CLAIM, lambda d: d["evidence"].update(sql="SELECT 1 FROM nope")),
+    "`evidence.artifact`": (RECEIPT, lambda d: d["evidence"].update(artifact="nope")),
     "`time_column`": (METRIC, lambda d: d.update(time_column="nope")),
     "`skills`": (MODULES, lambda d: d["modules"]["checkout"]["spines"]["session"].update(
         skills=["nope"])),
@@ -485,7 +518,11 @@ def duplicate(d):
         (COVERAGE, duplicate, "entries share this id"),
         (METRIC, lambda d: d.pop("name"), "has frontmatter and no `name`"),
         (ENTITY, lambda d: d.update(entity=None), "has frontmatter and no `entity`"),
-        (GUARDRAILS, lambda d: d["feed_cutovers"][0].update(date=dt.datetime(2025, 8, 4, 10)),
+        *((GUARDRAILS, lambda d, v=v: d["feed_cutovers"][0].update(date=v),
+           "`feed_cutovers[0].date` must be a date with no time")
+          for v in (dt.datetime(2025, 8, 4, 10), "2025-08-04 10:00", "2025-08-04T10:00", "soon",
+                    20250804, None)),
+        (GUARDRAILS, lambda d: d["feed_cutovers"][0].pop("date"),
          "`feed_cutovers[0].date` must be a date with no time"),
         (GUARDRAILS, lambda d: d["notes"][0].update(
             applies_to_column=d["notes"][0].pop("applies_to_columns")),
@@ -520,6 +557,21 @@ def test_an_unreadable_definition_stops_the_build(repo, capsys, rel):
     assert "ERROR" in capsys.readouterr().err
 
 
+@pytest.mark.parametrize("claim, code", [
+    ("[a]", 2), ("5", 2), ("''", 2), ("false", 2), ("", 0), (Path(CLAIM).stem, 0)])
+def test_a_glossary_terms_claim_is_text_or_absent(repo, capsys, claim, code):
+    (repo / "plugins/kattfot/glossary").mkdir(exist_ok=True)
+    (repo / "plugins/kattfot/glossary/decisioned.md").write_text(
+        f"---\nterm: decisioned\nclaim: {claim}\n---\n\nAn answer arrived.\n")
+    assert bi.main(["--root", str(repo)]) == code
+    assert ("decisioned.md: `claim` must be text" in capsys.readouterr().err) is (code == 2)
+
+
+def test_a_quoted_cutover_date_is_a_date(repo):
+    edit(repo, GUARDRAILS, lambda d: d["feed_cutovers"][0].update(date="2025-08-04"))
+    assert bi.to_bytes(bi.compile_index(repo)) == bi.to_bytes(INDEX)
+
+
 @pytest.mark.parametrize("text", ["---\nname: x\n", "\ufeff---\nname: x\n---\n\nBody.\n",
                                   "\n---\nname: x\n---\n\nBody.\n"])
 def test_frontmatter_the_plugin_cannot_see_stops_the_build(repo, text):
@@ -534,8 +586,8 @@ def test_frontmatter_the_plugin_cannot_see_stops_the_build(repo, text):
     ("notes.md", "# Notes\n\nProse, and a rule below it.\n\n---\n"),
 ])
 def test_documentation_beside_the_definitions_is_not_one(repo, name, text):
-    (repo / QUERY_METRIC / "metrics/browse").mkdir()
-    for folder in ("metrics/browse", "entities"):
+    (repo / QUERY_METRIC / "metrics/not-a-module").mkdir()  # so no real file is replaced
+    for folder in ("metrics/not-a-module", "entities"):
         (repo / QUERY_METRIC / folder / name).write_text(text)
     assert bi.to_bytes(bi.compile_index(repo)) == bi.to_bytes(INDEX)
 

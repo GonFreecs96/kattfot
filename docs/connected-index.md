@@ -31,7 +31,7 @@ A concept's id is `<type>:<name>`, such as `metric:payment_approval_rate`.
 | Concept | Defined in | Its name |
 |---|---|---|
 | `module`, `spine` | `config/modules.yaml` | the key; `<module>/<spine>` |
-| `funnel_spec` | `config/*-funnel-spec.yaml`, or any file there a spine names | the file's name, with its extension |
+| `funnel_spec` | `config/*-funnel-spec.yaml`, or a file directly in `config/` that a spine names | the file's name, with its extension |
 | `funnel` | `config/funnels.yaml` | the key |
 | `metric`, `entity` | one file each under `skills/query-metric/` | `name:`, `entity:` |
 | `business_rule` | a module's `LINEAGE.md`, or the entity it constrains | the rule's id |
@@ -56,17 +56,25 @@ table in `scripts/build_index.py`. One relation looks like this:
 ```
 
 A name that points at nothing is still written, as stated. The builder's job is to say what
-the files say; judging it is the reader's. There are two exceptions. The column names of a
-definition whose own view is undefined or only declared are left out, because the view is
-what gets reported or what has no columns yet. And a guardrail's column that no view has is
-written as `column:*.<name>`, because the guardrail names no view.
+the files say; judging it is the reader's. The exceptions, among the fields it reads:
+
+- The column names of a definition whose own view is undefined or only declared are left
+  out: the view is what gets reported, or has no columns yet.
+- A coverage entry's `fields` are left out when the entry is not `live` or `partial`, or
+  names no curated view.
+- A coverage stream that no view here answers to is kept as detail, not as a relation,
+  unless it looks like a mistyped view (see [the limits](#what-it-does-not-catch)).
+- A guardrail's column that no view has is written as `column:*.<name>`, because the
+  guardrail names no view.
 
 What does stop the build, with exit code 2 and no file:
 
-- a field the index reads that is missing where it is required, or has the wrong type;
+- a field the index reads that is missing where it is required, or has the wrong type. A
+  feed cutover's `date` must be a date with no time, quoted or not;
 - the status of a spine, entity, coverage entry or claim outside its list. A metric's status
   is carried as written, and the catalog linter (`tests/test_metric_catalog.py`) checks it;
-- an id used twice within a type, and a view created twice. A business rule is the
+- an id used twice within a type, and a view created twice, even if one of the two
+  `CREATE OR REPLACE VIEW` lines is in a comment. A business rule is the
   exception: it may be stated in a lineage note and on any number of entities, and is one
   concept with every file listed;
 - a field a guardrail entry does not have, because a misspelt `applies_to_columns` would
@@ -118,21 +126,31 @@ the plugin. That is a separate change.
 - **Fields it does not read.** Other tests may read them; the index does not.
   - Of a funnel spec: `legacy_exclude_column`, a stage's `settle_column`, `string_cast`,
     `pulse.by`, `nowcast.stages` and `nowcast.default_stage`, the `by` of
-    `lag_days_overrides`, the `maturity_stage` of a stage or transition, and `kpis`.
+    `lag_days_overrides`, the stage names used as keys there and in `lag_days`, the
+    `maturity_stage` of a stage or transition, and `kpis`.
   - Of a metric: `time_column` and `maturity_stage`.
-  - Of a spine: `skills` and `excluded`.
+  - Of a module: `scoping_doc`. Of a spine: `skills` and `excluded`.
+  - Of a claim: `evidence.sql` and `evidence.artifact`, which `scripts/validate_claims.py`
+    checks.
   - Of a business rule on an entity: `source`.
   - All of `config/exploration.yaml`.
 - **Join keys.** A relationship's `via` and a handoff's `on` are carried as detail and not
   resolved here.
 - **Columns of a view with no fixture.** Nobody can say what they are, so names of them are
   not checked. While a live view is in that state, neither is a guardrail's column that no
-  other view has, nor a column of a definition that reads that view among others.
+  other view has, nor a mistyped column on an entity or coverage entry that reads both that
+  view and one with a fixture.
 - **Upstream feeds.** A coverage entry's stream outside the views' own dataset has no
-  definition in this repo. It is kept as detail and not checked. A stream whose table has a
-  known view's name is taken for that view with its dataset missing or wrong, and dangles.
+  definition in this repo. It is kept as detail and not checked. One with a known view's
+  table name dangles when it has no dataset, or one that is nearly the view's own (`NEAR_MISS`
+  in `scripts/build_index.py`, an illustrative threshold). A dataset mistyped beyond that is
+  taken for an upstream feed.
 - **The fields of a coverage entry that is not `live` or `partial`.** They name what is
   missing, which is why the entry is there.
 - **Whether a guardrail fires.** A note counts as matching when a live view has the column or
-  the name it asks for. A feed cutover counts on a readable date alone, whatever the date. No
-  query is built to see.
+  the name it asks for. A feed cutover counts on its date alone, whatever the date. No query
+  is built to see.
+
+Two states build and check clean, and still fail some of the index's own tests: a new
+module's `LINEAGE.md` with no rule headings, and DDL for the `browse` spine while it is
+`declared`.
