@@ -1,12 +1,39 @@
 # Changelog
 
 Notable changes to kattfot, in [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
-form. The version is the plugin's (`plugins/kattfot/.claude-plugin/plugin.json`); there
-are no git tags yet.
+form. The version is the plugin's (`plugins/kattfot/.claude-plugin/plugin.json`), and each
+release is tagged `v<version>`.
 
 ## [Unreleased]
 
-Branch `tier-0-research-pass`, then `scrub-gate-shapes`.
+## [0.3.0] — 2026-12-30
+
+Usage telemetry, a claims layer, a connected index of the definitions, a golden-question
+regression gate, and CI.
+
+### Upgrading from 0.2.0
+- Artifacts made before this release verify as `DEFINITION_DRIFT` for every bundled
+  metric: the definition files gained `version:`, `last_reviewed:` and `aliases:`, and
+  the receipt fingerprints the whole file.
+- Your own metric definitions need `version:` and `last_reviewed:` to pass the catalog
+  linter. Without a `last_reviewed:` date they still serve, and list as stale.
+- A custom warehouse adapter must accept `metric_name=` in `run_query`. The governed
+  lane now passes it, on every engine.
+- Job-log queries that filter on the `kattfot-spine-skill` label find no new jobs. Use
+  `source`, which is `kattfot-<skill>`, or `kattfot-script-<name>` for a script.
+- A spine-backed skill refuses a registered spine whose `status:` in `modules.yaml` is not `live`
+  (exit 5). If your own spine has a working view but is still marked `declared`, mark it
+  `live`. The bundled `--module browse` used to fail with exit 1.
+- The audit log has more lines: refused and failed runs, and runs of the spine skills,
+  `reconcile` and `promote`. A completed run has `outcome` `answered` or `empty`; a line
+  written by 0.2.0 has no `outcome`, and is always a completed run.
+- The `load-context catalog` table has two new columns, `version` and `freshness`, before
+  the definition. Read it by column name, not position.
+- `pytest` and the scrub gate check more, so a fork that runs them can newly fail: on
+  e-mail addresses, ticket keys and owners that are not roles, and on names the index
+  cannot resolve.
+- The Claude Code hook's `onFailure: block` needs Claude Code 2.1.295 or later. On any
+  version the hook script itself denies when its matcher raises.
 
 ### Added
 - The connected index: `scripts/build_index.py` compiles metrics, entities, modules,
@@ -29,7 +56,8 @@ Branch `tier-0-research-pass`, then `scrub-gate-shapes`.
   users only through a pull request that adds or corrects a guardrail, coverage entry or
   glossary term and links the two by id. `scripts/validate_claims.py` checks it, inside
   `pytest` too; a claim past its review-by date is flagged and does not fail the run.
-  Seven seed claims on the checkout module.
+  Its check that a claim's query returns no row keys is not a SQL parser and can be got
+  around; `knowledge/README.md` says how. Seven seed claims on the checkout module.
 - Guardrail and coverage entries may carry `claim:`, the id of the claim they came from.
   `order_id_is_null_before_confirmation` is the first.
 - `kattfot:usage`, the nineteenth functional skill: a usage report over audit logs and
@@ -100,27 +128,16 @@ Branch `tier-0-research-pass`, then `scrub-gate-shapes`.
   strength of `_rate` alone. It now gets the plain did-you-mean; generic terms
   (`payment_rate`) still refuse and now name every reading, not the two that tied on
   characters.
+- The author in `plugin.json`, `marketplace.json` and `LICENSE`, and the `$id` of the
+  release-scorecard pre-registration schema, use the repo's own handle, `GonFreecs96`.
 - The PreToolUse access-path hook declares `onFailure: block`, and both hook adapters
-  (Claude Code, Cursor) deny when the matcher itself raises — a timeout or internal
-  error now blocks the Bash call instead of counting as no decision.
+  (Claude Code, Cursor) deny when the matcher itself raises, instead of that counting as
+  no decision. A timeout blocks the call too, but only in Claude Code, through `onFailure`.
 
 ### Fixed
 - The coverage entry `return_reason_codes` said its field is on the session spine. The
   view has no such column. The entry no longer names the spine, and says so. Found by the
   cross-reference check.
-- `scripts/validate_claims.py` let through a plugin path ending in `knowledge` with no
-  slash after it, a query returning row keys through a function or brackets in the common
-  forms, one with no aggregate at all, a receipt git does not track, a repeated YAML key,
-  and a repeated guardrail or coverage id that hid the first entry's `claim:`. The query
-  check is not a SQL parser and can be got around; `knowledge/README.md` says how, and
-  that window functions are refused only in the outer `SELECT` list.
-- It exits 2, not 1 with a traceback, when a register, the marketplace file, a glossary
-  file or a file under `plugins/` cannot be read, on a symlink loop there, and when a
-  metric's frontmatter is a list. A folder it may not list, under `plugins/` or
-  `knowledge/claims/`, was skipped in silence and now exits 2 too.
-- It no longer reads "U.S.", "e.g." or "vs." as the end of a sentence unless, after "U.S."
-  or "vs.", a capital letter follows. `COUNT(DISTINCT order_id) AS order_id` no longer
-  reads as returning rows, nor do `STDDEV`, `VARIANCE`, `CORR` and `LOGICAL_OR`.
 - `docs/reference/research-review.md` §5 no longer attributes CI-validated metric SQL
   to Zhong et al. (a text-to-SQL evaluation methodology) — the same correction §6
   already carried. Closes HANDOFF item 5.
@@ -155,3 +172,7 @@ since the first commit (2026-08-18).
   asserted.
 - Documentation suite, outlined skills, committed example outputs (including a
   browsable explore→promote pair), and the session handoff.
+
+[Unreleased]: https://github.com/GonFreecs96/kattfot/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/GonFreecs96/kattfot/compare/v0.2.0...v0.3.0
+[0.2.0]: https://github.com/GonFreecs96/kattfot/tree/v0.2.0

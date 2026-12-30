@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/markreid-lab/kattfot/release-scorecard/pre-registration/v1",
+  "$id": "https://github.com/GonFreecs96/kattfot/release-scorecard/pre-registration/v1",
   "title": "Release Scorecard pre-registration",
   "description": "Schema for pre-registration.template.yaml in this directory. release-scorecard ships as a documented outline only (see ../SKILL.md) — this schema is complete and could validate an instance today, but nothing in this template calls a validator against it yet.",
   "type": "object",
