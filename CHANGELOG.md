@@ -128,6 +128,8 @@ regression gate, and CI.
   strength of `_rate` alone. It now gets the plain did-you-mean; generic terms
   (`payment_rate`) still refuse and now name every reading, not the two that tied on
   characters.
+- The author in `plugin.json`, `marketplace.json` and `LICENSE`, and the `$id` of the
+  release-scorecard pre-registration schema, use the repo's own handle, `GonFreecs96`.
 - The PreToolUse access-path hook declares `onFailure: block`, and both hook adapters
   (Claude Code, Cursor) deny when the matcher itself raises, instead of that counting as
   no decision. A timeout blocks the call too, but only in Claude Code, through `onFailure`.

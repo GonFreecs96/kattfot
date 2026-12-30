@@ -80,7 +80,7 @@ MUST_ALLOW = [
     "ls -la plugins/kattfot/skills/query-metric",
     "cat plugins/kattfot/skills/query-metric/scripts/kattfot_query.py",
     'grep -rn "bigquery" README.md',
-    "curl -s https://api.github.com/repos/markreid-lab/kattfot",
+    "curl -s https://api.github.com/repos/GonFreecs96/kattfot",
     "wget https://example.com/file.txt",
     # Path fragments that merely contain "dbt"/"mf" as a substring or a path
     # component, never as a command token, must stay allowed.
