@@ -530,6 +530,10 @@ along.
   obfuscation could hide a table reference from the extraction. The
   backstops are that the query still runs as the individual human — it can
   read nothing the human cannot — and warehouse-side ACLs.
+- **A PII field named only inside a string literal is not seen.** Literals are
+  stripped before the R6 scan, so `JSON_VALUE(payload, '$.email')` passes it. A
+  test pins this. The backstops are the review behind each registered surface and
+  column-level security in the warehouse.
 - **No row cap, no aggregation floor.** What bounds row egress is the
   register, R6, and the caller's own warehouse permissions — not a LIMIT.
   A deployment wanting k-anonymity-style floors adds them in the warehouse.
