@@ -516,8 +516,8 @@ Worth stating plainly rather than discovering:
   Mack chain ladder estimates every development factor from the committed
   spine, so the mechanism is real and offline-checkable; the *numbers* describe
   the seeded generator, are watermarked as such, and its own `--backtest`
-  reports that the intervals undercover on this synthetic book (the documented
-  failure mode of model-based nowcasts — see
+  reports how often the 80% band held, by method, on this synthetic book (74%
+  overall; narrow bands are the documented failure mode of model-based nowcasts — see
   [`docs/reference/research-review.md`](docs/reference/research-review.md)).
 - **Three of twenty-two skills are outlines, not code.** `release-scorecard`
   needs causal parameters — BSTS priors, control-series selection, pre/post

@@ -182,8 +182,12 @@ is the *baseline* method the nowcasting community measures newer models against.
 - *Model-based intervals run too narrow* (Wolffram et al.'s strongest finding).
   **Built:** `funnel-nowcast --backtest` replays settled cohorts at every age
   using only then-observable data and reports empirical coverage next to
-  nominal — on the committed fixtures it reproduces the undercoverage finding
-  (~56% vs 80% nominal) and warns accordingly. Conformal inflation to the
+  nominal, overall and per method. Through 0.3.0 only the pooled figure was
+  reported (56% vs 80% nominal on the committed fixtures) and read as this
+  finding reproduced. Split by method, the shortfall was mostly the level
+  prior's: 10 of 26 replays, against 18 of 24 for the chain ladder. Its spread
+  was narrower than binomial noise for cohorts of that size. Floored there it
+  covers 19 of 26, in-sample, and the pooled figure is 74%. Conformal inflation to the
   backtest's horizon-specific error quantiles is the documented next step.
 - *release-scorecard stays an outline.* Its causal parameters (BSTS priors,
   control-series selection, pre/post windows) genuinely cannot be estimated

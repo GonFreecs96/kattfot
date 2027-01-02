@@ -12,11 +12,10 @@ Three layers, matching what can actually go wrong:
    for funnels), the observed floor, the level-prior fallback for zero-arrival
    cohorts, and the refusals (fast stages, missing nowcast block, off-list
    dimensions).
-3. **End to end on the committed fixtures**, including the backtest — which on
-   this fixture book measurably undercovers its nominal interval and must SAY
-   so. That warning firing is not a flaky detail; it is the Wolffram et al.
-   (2023) finding reproduced on our own data, and the skill's whole honesty
-   story depends on it being reported rather than absorbed.
+3. **End to end on the committed fixtures**, including the backtest, whose
+   coverage is split by the method that drew each band. Pooled, a narrow level
+   prior once read as a narrow chain ladder; the split and the per-method
+   warning are what stop that, so both are pinned here.
 
 Offline throughout — sqlite adapter over the committed spine.
 """
@@ -161,6 +160,59 @@ def test_zero_arrival_cohort_uses_the_level_prior_not_a_confident_zero():
     assert row["quantiles"]["p10"] < row["quantiles"]["p90"]
 
 
+def _prior_row(prior, size):
+    return fn.nowcast_cohort(
+        "2026-08-03", {}, age=1, size=size, factors=[], j_max=7,
+        quantiles=[10, 50, 90], prior=prior,
+    )
+
+
+def test_level_prior_spread_is_floored_at_binomial_noise():
+    """Two cohorts that happen to agree must not yield a band narrower than
+    chance. For p = 0.5 and n = 100, chance alone is sqrt(.25/100) = 5 points."""
+    assert fn.chance_sd(0.5, 100) == pytest.approx(0.05)
+    row = _prior_row({"mean": 0.5, "sd": 0.001, "n_cohorts": 2}, size=100)
+    assert row["sd"] == pytest.approx(5.0)
+    assert row["sd_floored_at_chance"] is True
+    q, raw = row["quantiles"], row["quantiles_unfloored"]
+    assert q["p10"] < raw["p10"] <= raw["p90"] < q["p90"]
+
+
+def test_level_prior_wider_than_chance_is_left_alone():
+    row = _prior_row({"mean": 0.5, "sd": 0.08, "n_cohorts": 10}, size=100)
+    assert row["sd"] == pytest.approx(8.0)
+    assert row["sd_floored_at_chance"] is False
+    assert row["quantiles"] == row["quantiles_unfloored"]
+
+
+def test_chance_sd_edges():
+    assert fn.chance_sd(0.5, 0) == 0.0
+    assert fn.chance_sd(0.0, 100) == fn.chance_sd(1.0, 100) == 0.0
+    assert fn.chance_sd(1.2, 100) == 0.0  # a rate outside [0, 1] never raises
+
+
+def _bt(**coverage):
+    return {"nominal_coverage": 0.8, "by_method": {
+        name: {"n": 100, "covered": round(100 * c), "cohorts": 10, "zero_width": 0,
+               "empirical_coverage": c} for name, c in coverage.items()}}
+
+
+def test_undercoverage_warning_names_only_the_method_that_falls_short():
+    """The pooled figure here (65%) would trip the old check and blame both."""
+    warnings = fn.coverage_warnings(_bt(chain_ladder=0.85, level_prior_too_young=0.45))
+    assert len(warnings) == 1
+    assert "INTERVALS UNDERCOVER: level_prior_too_young" in warnings[0]
+    assert "45 of 100 replays" in warnings[0]
+
+
+def test_undercoverage_hidden_by_a_good_pooled_figure_still_warns():
+    bt = _bt(chain_ladder=0.95, level_prior_too_young=0.60)
+    assert len(fn.coverage_warnings(bt, {"channel": "paid"})) == 1
+    assert fn.coverage_warnings(_bt(chain_ladder=0.75, level_prior_too_young=0.75)) == []
+    assert fn.coverage_warnings(_bt(chain_ladder=0.70)) == []  # exactly ten: not "more than"
+    assert fn.coverage_warnings(None) == []
+
+
 def test_no_prior_and_no_arrivals_is_unprojectable():
     row = fn.nowcast_cohort(
         "2026-08-03", {}, age=1, size=1000, factors=[], j_max=7,
@@ -244,18 +296,23 @@ def test_projections_are_consistent_with_the_mature_level(monkeypatch, capsys):
             assert lo <= c["ultimate_rate"] <= hi, c["cohort_week"]
 
 
-def test_backtest_reports_and_flags_undercoverage(monkeypatch, capsys):
+def test_backtest_reports_coverage_per_method(monkeypatch, capsys):
     out = run(ARGS + ["--backtest"], monkeypatch, capsys)
     bt = out["groups"][0]["backtest"]
     assert bt["nominal_coverage"] == pytest.approx(0.80)
     assert bt["replays"] > 0
     assert bt["overall_empirical_coverage"] is not None
     assert all(h["n"] > 0 for h in bt["per_horizon"])
-    # On this fixture book the Mack band measurably undercovers — the
-    # documented failure mode of model-based nowcast intervals. The skill must
-    # surface that as a warning, not absorb it.
-    assert bt["overall_empirical_coverage"] < bt["nominal_coverage"]
-    assert any("INTERVALS UNDERCOVER" in w for w in out["warnings"])
+    cl, lp = bt["by_method"]["chain_ladder"], bt["by_method"]["level_prior_too_young"]
+    assert cl["n"] + lp["n"] == bt["replays"]
+    assert cl["covered"] + lp["covered"] == round(
+        bt["overall_empirical_coverage"] * bt["replays"])
+    # The docs quote these counts; a fixture or estimator change must move both.
+    assert (cl["covered"], cl["n"], cl["zero_width"]) == (18, 24, 3)
+    assert (lp["covered"], lp["covered_unfloored"], lp["n"], lp["cohorts"]) == (19, 10, 26, 8)
+    assert "covered_unfloored" not in cl
+    # Neither method is more than ten points short here, so nothing is flagged.
+    assert not any("INTERVALS UNDERCOVER" in w for w in out["warnings"])
 
 
 def test_group_by_builds_one_triangle_per_group(monkeypatch, capsys):

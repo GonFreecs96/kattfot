@@ -32,7 +32,9 @@ from claims to funnels:
      only preregistered real-time comparison of nowcasting methods (Wolffram
      et al. 2023) found model-based intervals almost universally too narrow —
      so the empirical coverage is reported next to the nominal one, and the
-     artifact says which it achieved.
+     artifact says which it achieved. Coverage is also reported per method:
+     the chain ladder and the level prior draw different bands, and a pooled
+     figure can hide that only one of them is miscalibrated.
 
 Intervals: Mack's closed-form mean squared error of prediction (process +
 estimation variance, his Theorem 3 recursion) mapped through a lognormal so
@@ -225,6 +227,18 @@ def level_prior(mature_rates: list[float]) -> dict | None:
     }
 
 
+def chance_sd(rate: float, size: int) -> float:
+    """Binomial standard deviation of a cohort's settled rate: how far the rate
+    of `size` carts moves by chance alone when nothing about the business
+    changes. The level prior's spread is estimated from however many cohorts
+    have settled, sometimes two, and a few cohorts can agree by luck; a band
+    narrower than this claims more than any cohort of that size can support."""
+    if size <= 0:
+        return 0.0
+    p = min(max(rate, 0.0), 1.0)
+    return math.sqrt(p * (1.0 - p) / size)
+
+
 def nowcast_cohort(cohort: str, triangle_row: dict[int, int], age: int, size: int,
                    factors: list[dict], j_max: int, quantiles: list[int],
                    prior: dict | None) -> dict:
@@ -233,8 +247,9 @@ def nowcast_cohort(cohort: str, triangle_row: dict[int, int], age: int, size: in
     at what is already observed (arrivals cannot un-arrive).
 
     A cohort with arrivals on the board projects by chain ladder; one with
-    none yet falls back to the level prior (see `level_prior`), and one with
-    neither reports itself unprojectable rather than manufacturing a zero."""
+    none yet falls back to the level prior (see `level_prior`), whose spread is
+    floored at binomial noise for the cohort's size (see `chance_sd`), and one
+    with neither reports itself unprojectable rather than manufacturing a zero."""
     a = min(age, j_max)
     observed = triangle_row.get(a, 0) if a >= 1 else 0
     mature = age >= j_max
@@ -251,21 +266,28 @@ def nowcast_cohort(cohort: str, triangle_row: dict[int, int], age: int, size: in
         row["ultimate_rate"] = observed / size if size else None
         return row
     lo, hi = float(observed), float(size)
+    unfloored_sd = None
     if observed > 0:
         proj = mack_project(observed, a, factors, j_max)
         mean, sd, method = proj["ultimate"], proj["sd"], "chain_ladder"
     elif prior is not None:
-        mean, sd = prior["mean"] * size, prior["sd"] * size
+        unfloored_sd = prior["sd"] * size
+        mean = prior["mean"] * size
+        sd = max(unfloored_sd, chance_sd(prior["mean"], size) * size)
         method = "level_prior_too_young"
     else:
         row.update({"method": "unprojectable", "ultimate": None,
                     "ultimate_rate": None})
         return row
     ultimate = min(max(mean, lo), hi)
-    q = {
-        f"p{p}": min(max(lognormal_quantile(mean, sd, p), lo), hi)
-        for p in quantiles
-    }
+
+    def band(spread: float) -> dict:
+        return {
+            f"p{p}": min(max(lognormal_quantile(mean, spread, p), lo), hi)
+            for p in quantiles
+        }
+
+    q = band(sd)
     row.update({
         "method": method,
         "ultimate": round(ultimate, 1),
@@ -275,6 +297,11 @@ def nowcast_cohort(cohort: str, triangle_row: dict[int, int], age: int, size: in
         "quantile_rates": {k: (v / size if size else None) for k, v in q.items()},
         "capped_at_cohort_size": mean > hi,
     })
+    if unfloored_sd is not None:
+        row["sd_floored_at_chance"] = sd > unfloored_sd
+        row["quantiles_unfloored"] = {
+            k: round(v, 1) for k, v in band(unfloored_sd).items()
+        }
     return row
 
 
@@ -337,8 +364,16 @@ def backtest(hists, sizes, as_of, j_max, window, quantiles, min_size,
     only then-observable data, and score the interval against the realized
     ultimate. Per-horizon empirical coverage next to the nominal interval is
     the Wolffram et al. (2023) discipline: model-based nowcast bands are
-    almost always too narrow, and the honest response is to measure yours."""
+    almost always too narrow, and the honest response is to measure yours.
+
+    `by_method` splits the same replays by the method that drew the band.
+    `zero_width` counts bands that collapsed to one number, in practice because
+    a factor had no earlier cohort to learn from; they are scored as usual. For
+    the level prior, `covered_unfloored` is what the same replays would have
+    covered without the chance floor. Replays of one cohort at several ages are
+    not independent, so `cohorts` is reported next to `n`."""
     per_horizon: dict[int, dict] = {}
+    by_method: dict[str, dict] = {}
     full = run_nowcast(hists, sizes, as_of, j_max, window, quantiles, min_size)
     realized = {
         r["cohort_week"]: r["observed"] for r in full["cohorts"] if r["mature"]
@@ -359,8 +394,20 @@ def backtest(hists, sizes, as_of, j_max, window, quantiles, min_size,
             )
             h["n"] += 1
             q = row["quantiles"]
-            if q[f"p{lo_q}"] <= actual <= q[f"p{hi_q}"]:
-                h["covered"] += 1
+            hit = q[f"p{lo_q}"] <= actual <= q[f"p{hi_q}"]
+            h["covered"] += hit
+            m = by_method.setdefault(
+                row["method"], {"n": 0, "covered": 0, "zero_width": 0, "cohorts": set()}
+            )
+            m["n"] += 1
+            m["covered"] += hit
+            m["zero_width"] += q[f"p{lo_q}"] == q[f"p{hi_q}"]
+            m["cohorts"].add(cohort)
+            raw = row.get("quantiles_unfloored")
+            if raw:
+                m["covered_unfloored"] = m.get("covered_unfloored", 0) + (
+                    raw[f"p{lo_q}"] <= actual <= raw[f"p{hi_q}"]
+                )
             if actual:
                 h["abs_pct_errors"].append(abs(q["p50"] - actual) / actual)
     horizons = []
@@ -382,7 +429,33 @@ def backtest(hists, sizes, as_of, j_max, window, quantiles, min_size,
         "overall_empirical_coverage": covered / n if n else None,
         "replays": n,
         "per_horizon": horizons,
+        "by_method": {
+            name: {**m, "cohorts": len(m["cohorts"]),
+                   "empirical_coverage": m["covered"] / m["n"]}
+            for name, m in sorted(by_method.items())
+        },
     }
+
+
+def coverage_warnings(bt: dict | None, group=None) -> list[str]:
+    """One INTERVALS UNDERCOVER warning per method whose bands fall more than
+    ten points short of nominal. Judged per method, not pooled: a sound chain
+    ladder must not carry the blame for a narrow level prior, or hide it."""
+    if not bt:
+        return []
+    label = f" {group}" if group else ""
+    return [
+        f"INTERVALS UNDERCOVER{label}: {name} bands covered "
+        f"{m['empirical_coverage']:.0%} vs nominal {bt['nominal_coverage']:.0%} "
+        f"({m['covered']} of {m['n']} replays, {m['cohorts']} cohorts) — "
+        f"narrow bands are the documented failure mode of model-based "
+        f"nowcasts (Wolffram et al. 2023). Widen the read: treat the band as "
+        f"optimistic, or inflate to the backtest's horizon-specific error "
+        f"quantiles."
+        for name, m in bt["by_method"].items()
+        # Rounded so that exactly ten points short does not fire on float error.
+        if round(bt["nominal_coverage"] - m["empirical_coverage"], 9) > 0.10
+    ]
 
 
 # ---------------------------------------------------------------------------
@@ -554,18 +627,7 @@ def main() -> None:
                 f"returns policy) inside the estimation window before trusting "
                 f"the band."
             )
-        bt = g.get("backtest")
-        if bt and bt["overall_empirical_coverage"] is not None:
-            if bt["overall_empirical_coverage"] < bt["nominal_coverage"] - 0.10:
-                warnings.append(
-                    f"INTERVALS UNDERCOVER{' ' + str(g['group']) if g['group'] else ''}: "
-                    f"backtest coverage {bt['overall_empirical_coverage']:.0%} vs "
-                    f"nominal {bt['nominal_coverage']:.0%} over {bt['replays']} "
-                    f"replays — the documented failure mode of model-based "
-                    f"nowcast bands (Wolffram et al. 2023). Widen the read: "
-                    f"treat the band as optimistic, or inflate to the "
-                    f"backtest's horizon-specific error quantiles."
-                )
+        warnings += coverage_warnings(g.get("backtest"), g["group"])
     warnings += spine.guardrail_warnings(
         spec, start, end, columns=([dim] if dim else []) + list(filters)
     )
@@ -609,6 +671,8 @@ def main() -> None:
                 "by calendar-time shocks that hit every open cohort at once)",
                 "ultimates are capped at cohort size and floored at observed "
                 "arrivals (the funnel ceiling raw chain ladder lacks)",
+                "a level-prior band is never narrower than binomial noise for "
+                "the cohort's size",
             ],
         },
         "groups": groups,

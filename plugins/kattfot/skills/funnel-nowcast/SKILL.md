@@ -59,16 +59,20 @@ Two disciplines guard the remaining honesty gaps:
   was observable at that pseudo as-of date, and reports empirical P10–P90
   coverage next to nominal. The only preregistered real-time comparison of
   nowcasting methods (Wolffram et al. 2023, PLOS Comp Bio) found model-based
-  intervals almost universally too narrow; on the committed fixtures this
-  skill's own backtest reproduces that finding (~56% empirical vs 80%
-  nominal) and emits an `INTERVALS UNDERCOVER` warning saying so. A band that
-  measures and reports its own miscalibration is the honest version of this
-  method; a band that presumes calibration is the failure mode.
+  intervals almost universally too narrow. Coverage is reported overall and
+  **per method**, because the chain ladder and the level prior draw different
+  bands. On the committed fixtures (80% nominal) the chain ladder covers 18 of
+  24 replays, and its misses include 3 zero-width bands drawn before a factor
+  had any history; the level prior covers 19 of 26. A method more than ten
+  points short of nominal gets an `INTERVALS UNDERCOVER` warning that names it.
+  A band that measures and reports its own miscalibration is the honest version
+  of this method; a band that presumes calibration is the failure mode.
 - **A zero is never dressed as a projection.** A stage behind a long pure
   delay (a return window) shows no arrivals for weeks; chain ladder projects
   zero from zero. Cohorts with nothing on the board fall back to an explicit
   **level prior** — the mean and spread of recent mature cohorts' eventual
-  rates, labeled `level_prior_too_young` — and cohorts with neither history
+  rates, labeled `level_prior_too_young`, with the spread floored at binomial
+  noise for the cohort's size — and cohorts with neither history
   nor arrivals report `unprojectable` rather than a number.
 
 ## Invocation
@@ -108,12 +112,20 @@ the trimmed spine (`--time-range last_19_weeks`).
    recursion (process + estimation variance); lognormal quantiles matched by
    moments — then **capped at cohort size** (a funnel has a ceiling claims do
    not; raw chain ladder can breach it) and floored at the observed count.
-4. **Fallback.** No arrivals yet → the level prior above. No prior either →
-   `unprojectable`.
+4. **Fallback.** No arrivals yet → the level prior above. Its spread is the
+   larger of the mature cohorts' standard deviation and `sqrt(p(1-p)/n)` for a
+   cohort of `n` carts: a handful of settled cohorts can agree by luck, and a
+   band narrower than chance is not a finding. `sd_floored_at_chance` says when
+   the floor applied, and `quantiles_unfloored` keeps the band without it. No
+   prior either → `unprojectable`.
 5. **Backtest** (`--backtest`). Pseudo as-of replays over the settled
    cohorts; per-horizon empirical coverage and median absolute percentage
-   error, plus the overall nominal-vs-empirical comparison, in the output and
-   in the warnings when the band undercovers.
+   error, the overall nominal-vs-empirical comparison, and `by_method`: replays,
+   hits, distinct cohorts and zero-width bands for each method, plus
+   `covered_unfloored` for the level prior (10 of 26 on the fixtures, against 19
+   with the floor). The floor was chosen and scored on the same replays, so the
+   gain is in-sample. Replays of one cohort are not independent; read `cohorts`
+   next to `n`.
 
 Composition discipline: with `--group-by`, every group gets its own triangle,
 factors, prior, and backtest — a blended development curve drifts with
@@ -145,8 +157,8 @@ Written by the agent from the helper's JSON to
 **FORECAST** in the frontmatter (`accuracy_tier: FORECAST` — the lane *is*
 the tier here) and on every projected value. Include: the per-cohort table
 (observed, method, P50, P10–P90), the development factors with their
-stability read, the level prior when used, the backtest coverage table when
-run, and the standing caveats below. Never register a now-cast as a governed
+stability read, the level prior when used, the backtest coverage tables (by
+age and by method) when run, and the standing caveats below. Never register a now-cast as a governed
 metric.
 
 ## Standing caveats (repeat in every artifact)
@@ -159,8 +171,7 @@ metric.
   and the guardrails register's dated cutovers are the guard; a detected
   regime change should truncate `factor_window_cohorts` rather than be
   averaged into the factors.
-- **Model-based intervals run narrow** (Wolffram et al. 2023 — and this
-  skill's own fixture backtest). Treat the band as optimistic unless the
+- **Model-based intervals run narrow** (Wolffram et al. 2023). Treat the band as optimistic unless the
   backtest shows otherwise for your book; the next honest upgrade is
   inflating to the backtest's horizon-specific error quantiles
   (conformal-style), which the output already gives you the numbers for.

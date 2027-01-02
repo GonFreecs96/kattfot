@@ -577,6 +577,13 @@ def step_funnel_nowcast(r: Runner, state: dict):
             f"{h['empirical_coverage']:.0%} | "
             f"{h['median_abs_pct_error']:.1%} |"
         )
+    rows += ["", "| Method | Replays | Cohorts | Covered | Coverage | Zero-width bands |",
+             "| --- | --- | --- | --- | --- | --- |"]
+    for name, m in bt["by_method"].items():
+        rows.append(
+            f"| {name} | {m['n']} | {m['cohorts']} | {m['covered']} | "
+            f"{m['empirical_coverage']:.0%} | {m['zero_width']} |"
+        )
     artifact = compose_spine_artifact(
         out, state["outputs"] / f"{AS_OF}-funnel-nowcast.md", rows
     )
