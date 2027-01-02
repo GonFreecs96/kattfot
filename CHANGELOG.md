@@ -7,6 +7,9 @@ release is tagged `v<version>`.
 ## [Unreleased]
 
 ### Added
+- A git pre-push hook (`scripts/hooks/pre-push --install`) that runs the scrub gate over the
+  tracked files and the outgoing commits before a push leaves the machine, and a Claude Code
+  hook (`.claude/hooks/push_gate.py`) that stops a session from pushing around it.
 - `funnel-nowcast --backtest` reports coverage per method (`by_method`): replays, hits,
   distinct cohorts and zero-width bands for the chain ladder and the level prior.
 

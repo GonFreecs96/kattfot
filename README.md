@@ -387,6 +387,7 @@ scripts/                     repo tooling, NOT part of the shipped plugin
   demo.py                    the compose chain, end to end, offline
   demo_skills.py             all nineteen functional skills, offline, as a gate
   scrub_check.py             the deny-token gate
+  hooks/pre-push             git hook: runs the gate before a push (install once per clone)
   validate_claims.py         the check on knowledge/claims/
   build_index.py             compiles every definition into one connected index (a build artifact)
   check_index.py             the cross-reference check that reads it, run by pytest

@@ -57,6 +57,7 @@ scripts/                               # repo tooling — NOT part of the shippe
   demo.py                              #   the compose chain, end to end, offline
   demo_skills.py                       #   all nineteen functional skills, offline, as a gate
   scrub_check.py                       #   the deny-token gate
+  hooks/pre-push                       #   git hook: the gate, before a push leaves the machine
   validate_claims.py                   #   the check on knowledge/claims/
   build_index.py                       #   compiles the definitions into one connected index
   check_index.py                       #   the cross-reference check on that index
@@ -98,6 +99,21 @@ before you push, scan the commits too:
 ```bash
 python3 scripts/scrub_check.py --commits origin/main..HEAD
 ```
+
+To have git run both scans on every push, install the pre-push hook once per clone:
+
+```bash
+python3 scripts/hooks/pre-push --install
+```
+
+It copies itself into the clone's `.git/hooks`, so it covers every worktree and
+branch. It scans the tracked files and the commits the remote does not have yet,
+and it stops the push on a hit or on a range it cannot read. If
+`KATTFOT_SCRUB_EXTRA` is unset and `~/.config/kattfot/scrub-local.txt` exists, it
+uses that file as the local list. `git push --no-verify` skips it. A Claude Code
+session in this repo cannot use that flag, or push before the hook is installed
+(`.claude/hooks/push_gate.py`). Run `--install` again after the hook changes;
+`--check` says whether the installed copy is current.
 
 `pytest` enforces, among other things:
 
