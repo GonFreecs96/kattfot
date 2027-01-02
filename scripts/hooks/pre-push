@@ -1,0 +1,149 @@
+#!/usr/bin/env python3
+"""kattfot pre-push scrub hook: the scrub gate runs before anything leaves this machine.
+
+CI runs the same gate, but only after a push has landed, and a push to a public
+repo cannot be taken back. This hook runs it first.
+
+    python3 scripts/hooks/pre-push --install   copy it into this clone's .git/hooks
+    python3 scripts/hooks/pre-push --check     exit 0 when the installed copy is this file
+
+Installed, git calls it on every push from every worktree and branch of the
+clone. With the checkout's own `scripts/scrub_check.py` it scans:
+
+  - the tracked files, once
+  - for each ref being pushed, the commits the remote does not have yet
+    (`--commits`: subject, body, author and committer)
+
+A hit stops the push, and so does a range git cannot read: nothing was checked,
+so nothing passed. A push that only deletes refs is not scanned.
+
+If `KATTFOT_SCRUB_EXTRA` is unset and `~/.config/kattfot/scrub-local.txt` exists,
+the hook uses that file as the local list, so a push gets your private list even
+from a shell that never exported the variable.
+
+`git push --no-verify` skips every git hook, this one included.
+"""
+import os
+import shutil
+import subprocess
+import sys
+
+MARK = "kattfot pre-push scrub hook"
+DEFAULT_LOCAL_LIST = os.path.join("~", ".config", "kattfot", "scrub-local.txt")
+
+
+def git(*args):
+    out = subprocess.run(["git", *args], capture_output=True, text=True)
+    return out.returncode, out.stdout.strip()
+
+
+def say(message):
+    print("pre-push: " + message, file=sys.stderr)
+
+
+def installed_path():
+    code, common = git("rev-parse", "--git-common-dir")
+    if code != 0:
+        return None
+    return os.path.join(os.path.abspath(common), "hooks", "pre-push")
+
+
+def read(path):
+    with open(path, "rb") as fh:
+        return fh.read()
+
+
+def install():
+    target = installed_path()
+    if target is None:
+        say("not inside a git repository")
+        return 1
+    if os.path.exists(target) and MARK.encode() not in read(target):
+        say("another pre-push hook is already at %s; merge the two by hand" % target)
+        return 1
+    os.makedirs(os.path.dirname(target), exist_ok=True)
+    shutil.copyfile(os.path.abspath(__file__), target)
+    os.chmod(target, 0o755)
+    print("installed %s" % target)
+    return 0
+
+
+def check():
+    target = installed_path()
+    if target and os.path.isfile(target) and read(target) == read(os.path.abspath(__file__)):
+        print("the installed pre-push hook is current")
+        return 0
+    print("the pre-push hook is missing or out of date: run python3 scripts/hooks/pre-push --install")
+    return 1
+
+
+def is_zero(oid):
+    return set(oid) == {"0"}
+
+
+def outgoing_range(remote, local_oid, remote_oid):
+    """The range of commits this ref adds on the remote, or None when it adds none."""
+    if not is_zero(remote_oid):
+        if git("cat-file", "-e", remote_oid + "^{commit}")[0] != 0:
+            raise RuntimeError("the remote's commit %s is not in this clone; fetch, then push again"
+                               % remote_oid[:12])
+        rev_range = "%s..%s" % (remote_oid, local_oid)
+        code, count = git("rev-list", "--count", rev_range)
+        return rev_range if code == 0 and count != "0" else None
+    # A new ref: every commit no remote-tracking ref of this remote has yet.
+    code, out = git("rev-list", "--topo-order", local_oid, "--not", "--remotes=" + remote)
+    if code != 0:
+        raise RuntimeError("git could not list the commits of %s" % local_oid[:12])
+    new = out.split()
+    if not new:
+        return None
+    oldest = new[-1]
+    has_parent = git("rev-parse", "--verify", "--quiet", oldest + "^")[0] == 0
+    return "%s^..%s" % (oldest, local_oid) if has_parent else local_oid
+
+
+def run(remote):
+    code, top = git("rev-parse", "--show-toplevel")
+    gate = os.path.join(top, "scripts", "scrub_check.py") if code == 0 else ""
+    if not os.path.isfile(gate):
+        say("scripts/scrub_check.py is not in this checkout, so the push was not checked. Stopping.")
+        return 1
+    ranges = []
+    try:
+        for line in sys.stdin.read().splitlines():
+            parts = line.split()
+            if len(parts) != 4 or is_zero(parts[1]):
+                continue  # a malformed line, or a ref deletion
+            rev_range = outgoing_range(remote, parts[1], parts[3])
+            if rev_range and rev_range not in ranges:
+                ranges.append(rev_range)
+    except RuntimeError as exc:
+        say("%s. Stopping." % exc)
+        return 1
+    if not ranges:
+        return 0
+
+    env = dict(os.environ)
+    local_list = os.path.expanduser(DEFAULT_LOCAL_LIST)
+    if not env.get("KATTFOT_SCRUB_EXTRA") and os.path.isfile(local_list):
+        env["KATTFOT_SCRUB_EXTRA"] = local_list
+    failed = False
+    for args in [[]] + [["--commits", r] for r in ranges]:
+        result = subprocess.run([sys.executable, gate, *args], env=env, stdout=sys.stderr)
+        failed = failed or result.returncode != 0
+    if failed:
+        say("the scrub gate did not pass, so nothing was pushed. Fix the hits above and push again.")
+        return 1
+    return 0
+
+
+def main(argv):
+    if argv[1:2] == ["--install"]:
+        return install()
+    if argv[1:2] == ["--check"]:
+        return check()
+    return run(argv[1] if len(argv) > 1 else "origin")
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))
