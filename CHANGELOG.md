@@ -6,12 +6,23 @@ release is tagged `v<version>`.
 
 ## [Unreleased]
 
+### Added
+- `funnel-nowcast --backtest` reports coverage per method (`by_method`): replays, hits,
+  distinct cohorts and zero-width bands for the chain ladder and the level prior.
+
 ### Fixed
+- `funnel-nowcast`: the level prior's band could be narrower than chance. Its spread is now
+  at least the binomial noise of a cohort that size. On the fixtures its coverage goes from
+  10 to 19 of 26 replays (80% nominal), measured on the same replays, and the pooled figure
+  from 56% to 74%. Level-prior P10 and P90 values move outward, and P50 moves slightly.
+  `quantiles_unfloored` keeps the old band.
 - Two docstrings in `_shared/sqlguard.py` are raw strings now. Python warned about an
   invalid escape sequence in the first, and both showed some backslashes wrongly. The
   guard's behaviour is unchanged.
 
 ### Changed
+- `INTERVALS UNDERCOVER` is judged per method and names the one that falls short, instead of
+  judging the pooled figure. It no longer fires on the fixtures.
 - The README and `docs/governance-model.md` state two known limits that were only in
   `HANDOFF.md` and the tests: no test runs on live BigQuery, and the PII scan does not
   read string literals.

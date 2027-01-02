@@ -541,8 +541,11 @@ estimation controls only. See
 **capped at cohort size** (a funnel has a ceiling claims lack) and cohorts
 still inside a pure delay use a **level prior** rather than a confident zero.
 Model-based intervals run narrow (Wolffram et al. 2023); the built-in backtest
-measures it — on the committed fixtures it reports ~56% coverage against an 80%
-nominal band and warns `INTERVALS UNDERCOVER`. Maturity gating is **off by
+measures it, overall and per method — on the committed fixtures, against an 80%
+nominal band, the chain ladder covers 18 of 24 replays and the level prior 19 of
+26 — and warns `INTERVALS UNDERCOVER`, naming the method, when one falls more
+than ten points short. The level prior's spread is floored at binomial noise for
+the cohort's size. Maturity gating is **off by
 design** here (reading the withheld cohorts is the point); the FORECAST lane
 replaces it. Fixture runs now-cast the generator, watermarked as such.
 
